@@ -1,8 +1,5 @@
-import {
-  ArrowRightIcon,
-  ArrowUpIcon,
-  CheckIcon,
-} from "@/components/ui/Icons";
+import Link from "next/link";
+import { ArrowRightIcon, CheckIcon } from "@/components/ui/Icons";
 import { SectionHeading } from "./SectionHeading";
 
 const STAGES = [
@@ -20,26 +17,26 @@ const STAGES = [
   },
   {
     number: "02",
-    title: "Accounts & Turfs",
-    status: "Up next",
-    state: "next",
-    description: "Real users, real listings and the dashboards behind them.",
+    title: "Accounts & Access",
+    status: "Live now",
+    state: "live",
+    description: "Secure sign-in for every role, backed by real data models.",
     items: [
       "Player, owner & admin accounts",
       "Email/password and Google sign-in",
-      "Turf listings with photos & pricing",
+      "Five MongoDB models with role-protected routes",
     ],
   },
   {
     number: "03",
     title: "Bookings & Payments",
-    status: "Planned",
-    state: "planned",
+    status: "Up next",
+    state: "next",
     description: "The full booking loop, from open slot to confirmed game.",
     items: [
+      "Turf listings with photos & pricing",
       "Real-time slot booking & management",
-      "Stripe sandbox checkout",
-      "Owner payouts & admin oversight",
+      "Stripe checkout, owner payouts & admin oversight",
     ],
   },
 ] as const;
@@ -120,19 +117,18 @@ export function GetStarted() {
         </ol>
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <a
-            href="#roles"
+          <Link
+            href="/register"
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-pitch-500 px-6 py-3.5 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300 active:scale-[0.98] sm:w-auto"
           >
-            Explore the roles
+            Create your account
             <ArrowRightIcon className="size-4" />
-          </a>
+          </Link>
           <a
-            href="#top"
+            href="#roles"
             className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400 active:scale-[0.98] sm:w-auto"
           >
-            Back to top
-            <ArrowUpIcon className="size-4" />
+            Explore the roles
           </a>
         </div>
       </div>

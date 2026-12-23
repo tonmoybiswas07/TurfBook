@@ -10,7 +10,7 @@ const FAQS = [
   {
     question: "How does booking a turf work?",
     answer:
-      "Once accounts go live, you will browse verified turfs, pick an open slot and pay securely through Stripe. Your booking is confirmed instantly — no phone calls or back-and-forth messages.",
+      "Turf listings and live booking arrive in Stage 3. Once they are live, you will browse verified turfs, pick an open slot and pay securely through Stripe. Your booking will be confirmed instantly — no phone calls or back-and-forth messages.",
   },
   {
     question: "How will turf owners get paid?",
@@ -20,7 +20,7 @@ const FAQS = [
   {
     question: "Is TurfBook available right now?",
     answer:
-      "TurfBook is being built in stages. Stage 1 — the project foundation, the API health check and this landing page — is complete. Accounts, turf listings, bookings and payments are coming in the next stages.",
+      "TurfBook is being built in stages. Stage 1 delivered the foundation and this landing page. Stage 2 — live now — adds secure accounts: email/password login, Google sign-in, role-protected dashboards and the database models for users, turfs, slots, bookings and payments. Turf listings, booking and payments are coming in Stage 3.",
   },
 ];
 

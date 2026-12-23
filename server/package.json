@@ -2,7 +2,7 @@
   "name": "turfbook-server",
   "version": "1.0.0",
   "private": true,
-  "description": "TurfBook API server — Express, TypeScript, MongoDB (Stage 1 foundation)",
+  "description": "TurfBook API server — Express, TypeScript, MongoDB (Stages 1-2: foundation + models & authentication)",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
@@ -10,25 +10,38 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "seed": "tsx src/scripts/seed.ts",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/__tests__/*.test.js\""
   },
   "engines": {
     "node": ">=20.19.0"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "google-auth-library": "^11.4.1",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/bcrypt": "^6.0.0",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
+    "@types/supertest": "^7.2.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0"

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
 
 const EXPLORE_LINKS = [
@@ -9,7 +10,7 @@ const EXPLORE_LINKS = [
 
 const OWNER_LINKS = [
   { label: "Why TurfBook", href: "#owners" },
-  { label: "Get early access", href: "#get-started" },
+  { label: "Create an account", href: "/register" },
   { label: "Build roadmap", href: "#get-started" },
 ];
 
@@ -27,7 +28,7 @@ export function Footer() {
             </p>
             <p className="mt-5 inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-pitch-400 uppercase">
               <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-              Stage 1 · Foundation live
+              Stage 2 · Accounts live
             </p>
           </div>
 
@@ -38,12 +39,12 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm">
               {EXPLORE_LINKS.map((link) => (
                 <li key={link.label}>
-                  <a
+                  <Link
                     href={link.href}
                     className="text-mist-300 transition-colors hover:text-pitch-300"
                   >
                     {link.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -56,12 +57,12 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm">
               {OWNER_LINKS.map((link) => (
                 <li key={link.label}>
-                  <a
+                  <Link
                     href={link.href}
                     className="text-mist-300 transition-colors hover:text-pitch-300"
                   >
                     {link.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

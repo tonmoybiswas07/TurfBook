@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { ArrowRightIcon, MenuIcon, XIcon } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
+import { dashboardPath } from "@/lib/auth";
 
 const NAV_LINKS = [
   { label: "How it works", href: "#how-it-works" },
@@ -14,6 +17,9 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { status, user } = useAuth();
+
+  const dashboardHref = user ? dashboardPath(user.role) : "/dashboard";
 
   // Close the mobile menu when the user presses Escape.
   useEffect(() => {
@@ -28,6 +34,11 @@ export function Navbar() {
   }, [isMenuOpen]);
 
   const closeMenu = () => setIsMenuOpen(false);
+
+  // No `inline-flex` here: the desktop links pair these classes with
+  // `hidden sm:inline-flex`, and two display utilities would conflict.
+  const primaryButtonClasses =
+    "items-center gap-2 rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-navy-950 transition hover:bg-pitch-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300 active:scale-[0.98]";
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-navy-950/85 backdrop-blur-xl">
@@ -54,14 +65,31 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-3">
-          <a
-            href="#get-started"
-            className="hidden items-center gap-2 rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300 active:scale-[0.98] sm:inline-flex"
-          >
-            Get started
-            <ArrowRightIcon className="size-4" />
-          </a>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {status === "loading" ? (
+            <span
+              aria-hidden
+              className="hidden h-10 w-32 animate-pulse rounded-full bg-white/10 sm:block"
+            />
+          ) : user ? (
+            <Link href={dashboardHref} className={`hidden sm:inline-flex ${primaryButtonClasses}`}>
+              Dashboard
+              <ArrowRightIcon className="size-4" />
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-mist-100 transition hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400 sm:inline-flex"
+              >
+                Log in
+              </Link>
+              <Link href="/register" className={`hidden sm:inline-flex ${primaryButtonClasses}`}>
+                Get started
+                <ArrowRightIcon className="size-4" />
+              </Link>
+            </>
+          )}
 
           <button
             type="button"
@@ -93,14 +121,42 @@ export function Navbar() {
                 {link.label}
               </a>
             ))}
-            <a
-              href="#get-started"
-              onClick={closeMenu}
-              className="mt-3 inline-flex items-center justify-center gap-2 rounded-full bg-pitch-500 px-5 py-3 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400"
-            >
-              Get started
-              <ArrowRightIcon className="size-4" />
-            </a>
+
+            <div className="mt-3 flex flex-col gap-2.5 border-t border-white/[0.06] pt-4">
+              {status === "loading" ? (
+                <span
+                  aria-hidden
+                  className="h-11 w-full animate-pulse rounded-full bg-white/10"
+                />
+              ) : user ? (
+                <Link
+                  href={dashboardHref}
+                  onClick={closeMenu}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-pitch-500 px-5 py-3 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400"
+                >
+                  Go to dashboard
+                  <ArrowRightIcon className="size-4" />
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/register"
+                    onClick={closeMenu}
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-pitch-500 px-5 py-3 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400"
+                  >
+                    Get started
+                    <ArrowRightIcon className="size-4" />
+                  </Link>
+                  <Link
+                    href="/login"
+                    onClick={closeMenu}
+                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10"
+                  >
+                    Log in
+                  </Link>
+                </>
+              )}
+            </div>
           </nav>
         </div>
       )}

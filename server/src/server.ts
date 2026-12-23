@@ -1,6 +1,8 @@
 import { app } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
+// Register Mongoose models (and their indexes) when the server starts.
+import "./models/index.js";
 
 async function startServer(): Promise<void> {
   // Try to connect to MongoDB first. If it is unavailable, the API still
