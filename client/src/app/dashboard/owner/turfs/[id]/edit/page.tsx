@@ -25,10 +25,10 @@ export default function EditOwnerTurfPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <RequireAuth allowedRole="owner">
-      <Suspense fallback={<TurfFormSkeleton />}>
+    <Suspense fallback={<TurfFormSkeleton />}>
+      <RequireAuth allowedRole="owner">
         <EditOwnerTurfRoute params={params} />
-      </Suspense>
-    </RequireAuth>
+      </RequireAuth>
+    </Suspense>
   );
 }

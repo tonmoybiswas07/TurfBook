@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 
 export default function AdminTurfsPage() {
   return (
-    <RequireAuth allowedRole="admin">
-      <Suspense fallback={<TurfManagerSkeleton />}>
+    <Suspense fallback={<TurfManagerSkeleton />}>
+      <RequireAuth allowedRole="admin">
         <TurfManager role="admin" />
-      </Suspense>
-    </RequireAuth>
+      </RequireAuth>
+    </Suspense>
   );
 }

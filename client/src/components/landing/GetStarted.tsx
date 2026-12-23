@@ -29,14 +29,26 @@ const STAGES = [
   },
   {
     number: "03",
+    title: "Turfs & Directory",
+    status: "Live now",
+    state: "live",
+    description: "A public venue directory and simple tools to run every listing.",
+    items: [
+      "Search, filters, sorting & pagination",
+      "Detailed pages with photos & amenities",
+      "Owner & admin turf CRUD with visibility control",
+    ],
+  },
+  {
+    number: "04",
     title: "Bookings & Payments",
     status: "Up next",
     state: "next",
     description: "The full booking loop, from open slot to confirmed game.",
     items: [
-      "Turf listings with photos & pricing",
-      "Real-time slot booking & management",
-      "Stripe checkout, owner payouts & admin oversight",
+      "Live slot availability & management",
+      "Instant booking confirmation",
+      "Stripe checkout, owner payouts & admin controls",
     ],
   },
 ] as const;
@@ -73,7 +85,7 @@ export function GetStarted() {
           description="TurfBook is rolling out in focused stages. Here is what is live today — and what is warming up on the sidelines."
         />
 
-        <ol className="mt-12 grid gap-5 lg:mt-16 lg:grid-cols-3">
+        <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:mt-16 xl:grid-cols-4">
           {STAGES.map((stage) => (
             <li
               key={stage.number}
@@ -124,12 +136,12 @@ export function GetStarted() {
             Create your account
             <ArrowRightIcon className="size-4" />
           </Link>
-          <a
-            href="#roles"
+          <Link
+            href="/turfs"
             className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400 active:scale-[0.98] sm:w-auto"
           >
-            Explore the roles
-          </a>
+            Browse turfs
+          </Link>
         </div>
       </div>
     </section>

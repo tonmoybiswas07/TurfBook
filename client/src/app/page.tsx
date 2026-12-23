@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Faq } from "@/components/landing/Faq";
 import { Features } from "@/components/landing/Features";
 import { GetStarted } from "@/components/landing/GetStarted";
@@ -7,12 +8,14 @@ import { OwnersCta } from "@/components/landing/OwnersCta";
 import { Roles } from "@/components/landing/Roles";
 import { SportsMarquee } from "@/components/landing/SportsMarquee";
 import { Footer } from "@/components/layout/Footer";
-import { Navbar } from "@/components/layout/Navbar";
+import { Navbar, NavbarFallback } from "@/components/layout/Navbar";
 
 export default function HomePage() {
   return (
     <div id="top" className="flex flex-1 flex-col">
-      <Navbar />
+      <Suspense fallback={<NavbarFallback />}>
+        <Navbar />
+      </Suspense>
 
       <main className="flex-1">
         <Hero />

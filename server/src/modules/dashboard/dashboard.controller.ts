@@ -8,27 +8,40 @@ interface DashboardContent {
 }
 
 /**
- * Minimal placeholder content for each role.
- * Real booking, turf-management and admin features arrive in the next stage.
+ * Role-specific dashboard summary. `upcoming` lists what the role can do
+ * right now (Stage 3: turf directory and turf management). Slot booking,
+ * payments and admin user controls arrive in the next phase.
  */
 const DASHBOARD_CONTENT: Record<UserRole, DashboardContent> = {
   player: {
     title: "Player dashboard",
     message:
-      "Find a turf, pick a slot and get on the pitch. Booking tools arrive in Stage 3.",
-    upcoming: ["Browse verified turfs", "Book open slots", "Pay securely with Stripe"],
+      "Browse verified turfs, compare prices and find the right pitch for your next game. Slot booking and payments arrive in the next phase.",
+    upcoming: [
+      "Search the public turf directory",
+      "Filter by city, sport and price",
+      "View venue details and amenities",
+    ],
   },
   owner: {
     title: "Owner dashboard",
     message:
-      "Manage your venue, slots and earnings from one place. Venue tools arrive in Stage 3.",
-    upcoming: ["Publish your turfs", "Set availability and pricing", "Track bookings and payouts"],
+      "Create and manage your venues from one place. Slot availability, bookings and payouts arrive in the next phase.",
+    upcoming: [
+      "Add and publish your turfs",
+      "Update pricing, hours and amenities",
+      "Hide a listing from the public directory",
+    ],
   },
   admin: {
     title: "Admin dashboard",
     message:
-      "Keep TurfBook fair and running smoothly. Platform controls arrive in Stage 3.",
-    upcoming: ["Manage users and roles", "Approve turf listings", "Monitor bookings and payments"],
+      "Oversee every turf listed on TurfBook. User management, bookings and payment controls arrive in the next phase.",
+    upcoming: [
+      "Review and manage every turf",
+      "Edit any listing's details or visibility",
+      "Remove listings that break the rules",
+    ],
   },
 };
 

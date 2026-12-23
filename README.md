@@ -3,16 +3,18 @@
 **Find your turf. Book your game.**
 
 TurfBook is a sports turf booking platform for **players**, **turf owners** and **admins**.
-The repository currently contains **Stage 1 — Foundation** and **Stage 2 — Database Models &
-Authentication**:
+The repository currently contains **Stage 1 — Foundation**, **Stage 2 — Database Models &
+Authentication** and **Stage 3 — Turf Management & Full CRUD**:
 
-- a modular Express 5 + MongoDB API with health checks, five Mongoose models and full
-  email/password + Google authentication;
-- a responsive Next.js 16 landing page plus login, registration and role-protected
-  dashboards.
+- a modular Express 5 + MongoDB API with health checks, five Mongoose models, full
+  email/password + Google authentication, and complete turf CRUD with server-side search,
+  filters, sorting and pagination;
+- a responsive Next.js 16 landing page, login/registration, role-protected dashboards, a
+  public turf directory with detailed venue pages, and owner/admin turf management with
+  create, edit and delete flows.
 
-> Booking flows, turf listings and payments are intentionally **not** part of Stage 2.
-> The models for them exist, but those features arrive in Stage 3. See [Scope](#scope).
+> Slot availability, bookings and payments are intentionally **not** part of Stage 3.
+> The models for them exist, but those features arrive in Stage 4. See [Scope](#scope).
 
 ---
 
@@ -25,10 +27,10 @@ Authentication**:
 | Database           | MongoDB with Mongoose 9                                                     |
 | Auth               | bcrypt password hashes, JWT in an HttpOnly cookie, Google Identity Services |
 | Security           | Double-submit CSRF cookie, `express-rate-limit`, strict Zod validation      |
-| Validation         | Zod (server environment variables and request bodies)                       |
+| Validation         | Zod (server environment variables, request bodies, params and query strings) |
 | Tests              | `node:test` + Supertest + `mongodb-memory-server`                           |
 | Lint / types       | ESLint (flat config), `tsc --noEmit`                                        |
-| Planned (Stage 3)  | Stripe Sandbox, slot booking, turf listing management                       |
+| Planned (Stage 4)  | Stripe Sandbox, slot booking, payments & owner payouts                      |
 
 The project root (`TurfBook/`) plays the role of `turfbook/` from the brief and contains
 two independent apps: `client/` and `server/`.
@@ -70,20 +72,53 @@ two independent apps: `client/` and `server/`.
   unexpected errors.
 - **Seed script** (`npm run seed`) that creates/updates one demo user per role.
 - **Client pages**: `/login`, `/register`, `/dashboard` (role redirect) and
-  `/dashboard/player`, `/dashboard/owner`, `/dashboard/admin` placeholders.
+  `/dashboard/player`, `/dashboard/owner`, `/dashboard/admin`.
 - **Client auth state**: an `AuthProvider` bootstraps the session from `GET /api/auth/me`,
   an auth-aware navbar, protected-route redirects that remember the intended page, and
   role-safe post-login redirects that reject open redirects.
 - **Automated backend tests** (51 tests) and a verified browser walkthrough.
 
+### Included in Stage 3 — Turf Management & Full CRUD
+
+- **Turf REST API** under `/api/turfs`:
+  - public `GET /api/turfs` and `GET /api/turfs/:id` expose **active** turfs only;
+  - owner/admin `GET /api/turfs/manage`, `GET /api/turfs/manage/:id`,
+    `POST /api/turfs`, `PATCH /api/turfs/:id` and `DELETE /api/turfs/:id` are protected
+    by `verifyToken → checkBlocked → authorizeRoles("owner", "admin")`.
+- **Server-side search, filtering, sorting and pagination**: text search across name,
+  description, address and amenities; exact case-insensitive city filter; sport and
+  inclusive price-range filters; six sort orders; numbered pages with metadata.
+- **Ownership enforcement**: owners only see and manage their own turfs; admins can
+  view and manage every turf. Turf ownership is always taken from the session — client
+  `ownerId`/`owner` fields are rejected, never trusted.
+- **Strict Zod validation** for turf bodies, Mongo ObjectId params and list query
+  strings, with consistent `400` field errors. Admin management lists also support a
+  `status=all|active|inactive` visibility filter.
+- **Safe turf DTO** (`toPublicTurf`) returning only public fields and the owner's
+  `{ id, name }` — never emails, `__v` or internal document fields.
+- **Demo seed data**: the seed script now also creates four demo turfs for
+  `owner@turfbook.dev` (three active, one hidden) idempotently.
+- **Public directory UI**: `/turfs` with URL-driven search, city, sport, price, sort
+  and pagination, plus loading, empty and error states; `/turfs/[id]` with a photo
+  gallery, description, sports, amenities, location, hours and price.
+- **Owner & admin management UI**: `/dashboard/owner/turfs` and
+  `/dashboard/admin/turfs` with filters, visibility status, delete confirmation, a
+  create form and an edit form with inline validation and API error mapping.
+- **Updated dashboards and landing page** for Stage 3, with responsive layouts and the
+  existing navy/pitch-green design system.
+- **Automated backend tests** for all turf CRUD, authorization, ownership, validation
+  and list query behavior (31 new tests; 82 total).
+
 ### Not included (by design)
 
-- No booking creation/cancellation flow, slot management UI or turf CRUD yet — the
-  models and role dashboard placeholders are ready for Stage 3.
+- No slot management UI, booking creation/cancellation or payment processing yet — those
+  features arrive in Stage 4 using the existing `Slot`, `Booking` and `Payment` models.
 - No Stripe or payment processing.
 - No password reset, email verification, refresh tokens or account settings pages.
-- No admin user-management screens yet.
-- No mock data is shown as real listings. Only `npm run seed` creates demo accounts.
+- No admin user-management screens yet; Stage 3 admins manage turfs only.
+- No image upload/storage service; owners paste optional http(s) image URLs and broken
+  or missing images fall back to a branded placeholder.
+- No mock listings in the UI. Only `npm run seed` creates demo accounts and demo turfs.
 
 ---
 
@@ -100,12 +135,27 @@ TurfBook/
 │   │   │   │   ├── layout.tsx           # Shared login/register frame + glow background
 │   │   │   │   ├── login/page.tsx       # /login (form wrapped in Suspense)
 │   │   │   │   └── register/page.tsx    # /register
+│   │   │   ├── (public)/
+│   │   │   │   ├── layout.tsx           # Navbar (Suspense) + Footer for public pages
+│   │   │   │   └── turfs/
+│   │   │   │       ├── page.tsx         # /turfs directory (Suspense boundary)
+│   │   │   │       └── [id]/page.tsx    # /turfs/[id] details (params resolved in Suspense)
 │   │   │   ├── dashboard/
 │   │   │   │   ├── layout.tsx           # Session-protected shell (header + logout)
 │   │   │   │   ├── page.tsx             # Redirects to the user's role dashboard
-│   │   │   │   ├── player/page.tsx      # Player placeholder dashboard
-│   │   │   │   ├── owner/page.tsx       # Owner placeholder dashboard
-│   │   │   │   └── admin/page.tsx       # Admin placeholder dashboard
+│   │   │   │   ├── player/page.tsx      # Player dashboard overview
+│   │   │   │   ├── owner/
+│   │   │   │   │   ├── page.tsx         # Owner dashboard overview
+│   │   │   │   │   └── turfs/
+│   │   │   │   │       ├── page.tsx     # Manage own turfs
+│   │   │   │   │       ├── new/page.tsx # Create a turf
+│   │   │   │   │       └── [id]/edit/page.tsx
+│   │   │   │   └── admin/
+│   │   │   │       ├── page.tsx         # Admin dashboard overview
+│   │   │   │       └── turfs/
+│   │   │   │           ├── page.tsx     # Manage every turf
+│   │   │   │           ├── new/page.tsx
+│   │   │   │           └── [id]/edit/page.tsx
 │   │   │   ├── globals.css              # Tailwind import, design tokens, motion
 │   │   │   ├── icon.svg                 # Favicon (pitch mark)
 │   │   │   ├── layout.tsx               # Root layout, fonts, metadata, AuthProvider
@@ -121,19 +171,36 @@ TurfBook/
 │   │   │   │   ├── RequireAuth.tsx      # Client-side session/role guard
 │   │   │   │   └── formErrors.ts        # Maps API errors to field/form messages
 │   │   │   ├── dashboard/
-│   │   │   │   ├── DashboardShell.tsx   # Protected header, user badge, logout
-│   │   │   │   └── RoleDashboard.tsx    # API-hydrated placeholder dashboard
-│   │   │   ├── landing/                 # Hero, features, roles, FAQ, roadmap, etc.
+│   │   │   │   ├── DashboardShell.tsx   # Protected header, section nav, user badge, logout
+│   │   │   │   └── RoleDashboard.tsx    # API-hydrated role overview + stage CTAs
+│   │   │   ├── landing/                 # Hero, how it works, features, roles, FAQ, roadmap
 │   │   │   ├── layout/
 │   │   │   │   ├── Footer.tsx
-│   │   │   │   └── Navbar.tsx           # Auth-aware sticky navbar + mobile menu
+│   │   │   │   └── Navbar.tsx           # Auth-aware sticky navbar + mobile menu + fallback
+│   │   │   ├── turfs/
+│   │   │   │   ├── ManagedTurfCard.tsx  # Owner/admin listing row with actions
+│   │   │   │   ├── Pagination.tsx       # Page links + result summary
+│   │   │   │   ├── TurfBrowse.tsx       # Public directory (URL-driven state)
+│   │   │   │   ├── TurfCard.tsx         # Public directory card
+│   │   │   │   ├── TurfDetails.tsx      # Public details page (gallery, info, 404)
+│   │   │   │   ├── TurfFilters.tsx      # Search / city / sport / price / sort / status
+│   │   │   │   ├── TurfForm.tsx         # Five-section create/edit form
+│   │   │   │   ├── TurfFormPage.tsx     # Create directly; edit loader with 403/404 states
+│   │   │   │   ├── TurfImage.tsx        # Photo with branded fallback when missing/broken
+│   │   │   │   ├── TurfManager.tsx      # Owner/admin management list + delete dialog
+│   │   │   │   └── TurfStates.tsx       # Skeletons, empty states and error states
 │   │   │   └── ui/
+│   │   │       ├── ConfirmDialog.tsx    # Accessible confirm dialog for deletions
+│   │   │       ├── Fields.tsx           # SelectField and TextareaField primitives
 │   │   │       ├── Icons.tsx            # Inline SVG icon set
 │   │   │       ├── Logo.tsx             # TurfBook brand mark
 │   │   │       └── PageLoader.tsx       # Centered spinner / session-check state
 │   │   ├── lib/
 │   │   │   ├── api.ts                   # fetch wrapper, CSRF header, typed ApiError
-│   │   │   └── auth.ts                  # Role labels, safe redirect helpers
+│   │   │   ├── auth.ts                  # Role labels, safe redirect helpers
+│   │   │   ├── turfForm.ts              # Form values, validation, payload, error mapping
+│   │   │   ├── turfs.ts                 # Turf types, limits, formatters, URL + API helpers
+│   │   │   └── ui.ts                    # Shared button class constants
 │   │   └── types/
 │   │       └── google.d.ts              # Minimal Google Identity Services typings
 │   ├── .env.example                     # NEXT_PUBLIC_API_URL, NEXT_PUBLIC_GOOGLE_CLIENT_ID
@@ -148,16 +215,19 @@ TurfBook/
 │   ├── src/
 │   │   ├── __tests__/                   # node:test suites (compiled to dist/__tests__)
 │   │   │   ├── helpers.ts               # In-memory Mongo app boot + CSRF helpers
+│   │   │   ├── turfTestUtils.ts         # Turf user factories and valid body factory
 │   │   │   ├── auth.test.ts             # CSRF, registration, login, me, logout, Google 503
 │   │   │   ├── auth.google.test.ts      # Google flow with mocked token verification
 │   │   │   ├── auth.guards.test.ts      # Role/status guards, blocked users, role changes
 │   │   │   ├── auth.rateLimit.test.ts   # Shared 429 rate limit on credential endpoints
-│   │   │   └── models.test.ts           # Schema validation, defaults, indexes, secrets
+│   │   │   ├── models.test.ts           # Schema validation, defaults, indexes, secrets
+│   │   │   ├── turfs.test.ts            # Turf CRUD, ownership, role/CSRF/id validation
+│   │   │   └── turfs.query.test.ts      # Search, filters, sort, pagination, scope
 │   │   ├── config/
 │   │   │   ├── database.ts              # Mongoose connect/disconnect + status helper
 │   │   │   ├── env.ts                   # dotenv + Zod validation of environment
 │   │   │   └── google.ts                # Server-side Google ID token verification
-│   │   ├── constants/                   # Shared enums: user roles/status, sports, statuses
+│   │   ├── constants/                   # Shared enums: user roles/status, sports, statuses, sorts
 │   │   ├── middleware/
 │   │   │   ├── authRateLimiter.ts       # express-rate-limit for credential POSTs
 │   │   │   ├── authorizeRoles.ts        # Role-based access guard
@@ -165,7 +235,7 @@ TurfBook/
 │   │   │   ├── csrfProtection.ts        # Double-submit CSRF check on /api
 │   │   │   ├── errorHandler.ts          # Central JSON error handler
 │   │   │   ├── notFoundHandler.ts       # JSON 404 handler
-│   │   │   ├── validateRequest.ts       # Zod body/params validation middleware
+│   │   │   ├── validateRequest.ts       # Zod body/params/query validation middleware
 │   │   │   └── verifyToken.ts           # JWT cookie → fresh DB user on req.user
 │   │   ├── models/
 │   │   │   ├── User.ts                  # Account, role/status, bcrypt hash, Google id
@@ -181,16 +251,21 @@ TurfBook/
 │   │   │   │   ├── auth.service.ts      # Registration, login, Google account linking
 │   │   │   │   └── auth.validation.ts   # Strict Zod schemas
 │   │   │   ├── dashboard/
-│   │   │   │   ├── dashboard.controller.ts # Role placeholder payloads
+│   │   │   │   ├── dashboard.controller.ts # Role overview payloads
 │   │   │   │   └── dashboard.routes.ts     # GET /api/dashboard/{player|owner|admin}
+│   │   │   ├── turfs/
+│   │   │   │   ├── turf.controller.ts   # HTTP handlers for public + management routes
+│   │   │   │   ├── turf.routes.ts       # Route order, auth chain, validation wiring
+│   │   │   │   ├── turf.service.ts      # Ownership checks, filters, sort, pagination, CRUD
+│   │   │   │   └── turf.validation.ts   # Zod body, params and query schemas + limits
 │   │   │   └── health/
 │   │   │       ├── health.controller.ts
 │   │   │       ├── health.routes.ts
 │   │   │       └── health.service.ts
 │   │   ├── routes/
-│   │   │   └── index.ts                 # Mounts health, auth and dashboard under /api
+│   │   │   └── index.ts                 # Mounts health, auth, dashboard and turfs under /api
 │   │   ├── scripts/
-│   │   │   └── seed.ts                  # Demo player/owner/admin users
+│   │   │   └── seed.ts                  # Demo users + four demo turfs (idempotent)
 │   │   ├── types/
 │   │   │   └── express.d.ts             # Adds `req.user` to Express Request
 │   │   ├── utils/
@@ -199,6 +274,7 @@ TurfBook/
 │   │   │   ├── duration.ts              # "7d" / "12h" → milliseconds
 │   │   │   ├── jwt.ts                   # Sign/verify auth tokens
 │   │   │   ├── password.ts              # bcrypt hash/compare
+│   │   │   ├── publicTurf.ts            # Safe turf + owner shape sent to clients
 │   │   │   └── publicUser.ts            # Safe user shape sent to clients
 │   │   ├── app.ts                       # Express app (CORS, parsers, CSRF, routes)
 │   │   └── server.ts                    # Startup, DB connect, graceful shutdown
@@ -242,7 +318,7 @@ Run the two apps in **two separate terminals**, from the project root (`TurfBook
 cd server
 cp .env.example .env     # skip if server/.env already exists
 npm install
-npm run seed             # optional: creates the demo player/owner/admin accounts
+npm run seed             # optional: creates demo users + demo turfs
 npm run dev
 ```
 
@@ -288,19 +364,37 @@ After `npm run seed`, you can log in at **http://localhost:3000/login** with:
 | Owner  | `owner@turfbook.dev`   | `Demo@1234`  |
 | Admin  | `admin@turfbook.dev`   | `Demo@1234`  |
 
-The seed script is **idempotent**: re-running it updates the three demo users in place.
-Set `SEED_DEMO_PASSWORD` to choose a different password when running the seed. These
-credentials are for local development only — do not use the default password in
-production.
+### Demo turfs
+
+The same seed run also creates **four demo turfs** owned by `owner@turfbook.dev`:
+
+| Turf                        | City   | Sports                | Price / hr | Visibility        |
+| --------------------------- | ------ | --------------------- | ---------- | ----------------- |
+| Greenfield Football Arena   | Pune   | football, cricket     | ₹1,200     | Active (public)   |
+| SmashPoint Badminton Club   | Pune   | badminton, pickleball | ₹600       | Active (public)   |
+| Marina Cricket Ground       | Mumbai | cricket               | ₹1,800     | Active (public)   |
+| Aces Tennis Academy         | Pune   | tennis, pickleball    | ₹900       | Hidden (inactive) |
+
+The hidden turf is visible only in the owner/admin management pages — the public directory
+shows the three active turfs.
+
+The seed script is **idempotent**: re-running it updates the three demo users and four demo
+turfs in place without creating duplicates. Set `SEED_DEMO_PASSWORD` to choose a different
+password when running the seed. These credentials are for local development only — do not
+use the default password in production.
 
 ### URLs
 
-| Service                         | URL                                    |
-| ------------------------------- | -------------------------------------- |
-| Landing page                    | http://localhost:3000                  |
-| Login / registration            | http://localhost:3000/login, `/register` |
-| Role dashboards                 | http://localhost:3000/dashboard/player, `/owner`, `/admin` |
-| API health check                | http://localhost:5001/api/health       |
+| Service                         | URL                                                         |
+| ------------------------------- | ----------------------------------------------------------- |
+| Landing page                    | http://localhost:3000                                       |
+| Turf directory                  | http://localhost:3000/turfs                                 |
+| Turf details                    | http://localhost:3000/turfs/&lt;turf id&gt;                 |
+| Login / registration            | http://localhost:3000/login, `/register`                    |
+| Role dashboards                 | http://localhost:3000/dashboard/player, `/owner`, `/admin`  |
+| Owner turf management           | http://localhost:3000/dashboard/owner/turfs                 |
+| Admin turf management           | http://localhost:3000/dashboard/admin/turfs                 |
+| API health check                | http://localhost:5001/api/health                            |
 
 > **Why port 5001?** On macOS, port 5000 is commonly taken by the AirPlay Receiver.
 > 5001 avoids that conflict; change `PORT` in `server/.env` if you prefer another port.
@@ -399,15 +493,15 @@ What the API does after verifying a Google token:
 
 ### Server (`cd server`)
 
-| Command             | What it does                                                          |
-| ------------------- | --------------------------------------------------------------------- |
-| `npm run dev`       | Start the API with `tsx watch` (auto-restarts on edits)               |
-| `npm run build`     | Compile TypeScript into `dist/`                                       |
-| `npm run start`     | Run the compiled server (`node dist/server.js`)                       |
-| `npm run lint`      | Run ESLint                                                            |
-| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`)                         |
-| `npm run seed`      | Create/update the demo player, owner and admin accounts               |
-| `npm test`          | Build, then run all 51 backend tests against an in-memory MongoDB     |
+| Command             | What it does                                                                 |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`       | Start the API with `tsx watch` (auto-restarts on edits)                      |
+| `npm run build`     | Compile TypeScript into `dist/`                                              |
+| `npm run start`     | Run the compiled server (`node dist/server.js`)                              |
+| `npm run lint`      | Run ESLint                                                                   |
+| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`)                                |
+| `npm run seed`      | Create/update the demo player, owner and admin accounts plus four demo turfs |
+| `npm test`          | Build, then run all 82 backend tests against an in-memory MongoDB            |
 
 `npm test` downloads a MongoDB binary for `mongodb-memory-server` the first time it runs
 (cached under `~/.cache/mongodb-binaries`); no local MongoDB is required for tests.
@@ -580,7 +674,7 @@ exists, `403` account blocked.
 
 ### `GET /api/dashboard/:role`
 
-Role-protected placeholder endpoints: `:role` is `player`, `owner` or `admin`. Each
+Role-protected overview endpoints: `:role` is `player`, `owner` or `admin`. Each
 requires a valid session, an active account and **that exact role**; any other role gets
 `403` `"You do not have permission to access this resource."`.
 
@@ -593,8 +687,12 @@ requires a valid session, an active account and **that exact role**; any other r
   "data": {
     "role": "owner",
     "title": "Owner dashboard",
-    "message": "Manage your venue, slots and earnings from one place. Venue tools arrive in Stage 3.",
-    "upcoming": ["Publish your turfs", "Set availability and pricing", "Track bookings and payouts"],
+    "message": "Create and manage your venues from one place. Slot availability, bookings and payouts arrive in the next phase.",
+    "upcoming": [
+      "Add and publish your turfs",
+      "Update pricing, hours and amenities",
+      "Hide a listing from the public directory"
+    ],
     "user": { "id": "…", "name": "Demo Owner", "email": "owner@turfbook.dev", "role": "owner", "status": "active", "avatarUrl": null, "createdAt": "…" }
   }
 }
@@ -602,16 +700,216 @@ requires a valid session, an active account and **that exact role**; any other r
 
 Other responses: `401` no/invalid/expired token, `403` blocked account or wrong role.
 
+### Turf endpoints
+
+Turf endpoints return the **safe turf shape** (`toPublicTurf`):
+
+- `id`, `owner: { id, name }`, `name`, `description` (always a string, empty when not
+  set), `address` (`line`, `city`, optional `state`/`pincode` omitted when empty),
+  `sports`, `pricePerHour`, `openTime`, `closeTime`, `amenities`, `images`, `isActive`,
+  `createdAt`, `updatedAt`.
+- Owner emails, `__v` and internal Mongoose fields are never returned.
+- List responses wrap the results as
+  `data: { turfs: Turf[], pagination: { page, limit, total, totalPages, hasNextPage, hasPrevPage } }`.
+- List pagination is 1-based. `totalPages` is `0` when no turfs match.
+
+#### Access rules
+
+| Endpoint                         | Access                         | Scope                                                        |
+| -------------------------------- | ------------------------------ | ------------------------------------------------------------ |
+| `GET /api/turfs`                 | Public                         | Active turfs only                                            |
+| `GET /api/turfs/:id`             | Public                         | One active turf; inactive/hidden turfs return `404`          |
+| `GET /api/turfs/manage`          | `owner` or `admin`             | Owners: own turfs (active + hidden). Admins: every turf      |
+| `GET /api/turfs/manage/:id`      | `owner` or `admin`             | Owner's own turf, or any turf for an admin                   |
+| `POST /api/turfs`                | `owner` or `admin` (+ CSRF)    | Owner is always the logged-in session user                   |
+| `PATCH /api/turfs/:id`           | `owner` or `admin` (+ CSRF)    | Owner's own turf, or any turf for an admin                   |
+| `DELETE /api/turfs/:id`          | `owner` or `admin` (+ CSRF)    | Owner's own turf, or any turf for an admin                   |
+
+Management routes run `verifyToken → checkBlocked → authorizeRoles("owner", "admin")`.
+Guests get `401`; players, blocked accounts and owners targeting another owner's turf get
+`403`. Roles and status are read fresh from MongoDB on every request.
+
+#### List query parameters
+
+Used by both `GET /api/turfs` and `GET /api/turfs/manage`. Query schemas are strict:
+unknown parameters and repeated scalar parameters return `400`.
+
+| Parameter  | Rules                                                                                     | Default   |
+| ---------- | ----------------------------------------------------------------------------------------- | --------- |
+| `search`   | Text, ≤100 chars, trimmed. Case-insensitive literal match against name, description, address line, city, state and amenities. Regex characters are escaped. | —         |
+| `location` | Text, ≤80 chars, trimmed. Case-insensitive **exact** city match (`pune` matches `Pune`).   | —         |
+| `sport`    | One of `football`, `cricket`, `badminton`, `tennis`, `basketball`, `pickleball`, `volleyball` | —         |
+| `minPrice` | Number, `0`–`1,000,000`. Inclusive lower bound on `pricePerHour`.                           | —         |
+| `maxPrice` | Number, `0`–`1,000,000`. Inclusive upper bound; must be `>= minPrice`.                     | —         |
+| `sort`     | `newest`, `oldest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`                      | `newest`  |
+| `page`     | Whole number, `1`–`100000`                                                                 | `1`       |
+| `limit`    | Whole number, `1`–`50`                                                                     | `12`      |
+| `status`   | **Management list only**: `all`, `active`, `inactive`. Sending it to `/api/turfs` is `400`. | `all`     |
+
+Empty values such as `?search=&page=` fall back to defaults/omitted. Invalid values
+return `400` with field-level `errors`.
+
+#### `GET /api/turfs`
+
+Public directory of active turfs. Supports search, filters, sorting and pagination above.
+Always restricted to `isActive: true` regardless of other parameters.
+
+**`200 OK`** — example `GET /api/turfs?location=Pune&sport=football&sort=price_asc`:
+
+```json
+{
+  "success": true,
+  "message": "Turfs fetched successfully",
+  "data": {
+    "turfs": [
+      {
+        "id": "6b2b81e5a66fd503a688d63b",
+        "owner": { "id": "6759…", "name": "Demo Owner" },
+        "name": "Greenfield Football Arena",
+        "description": "A full-size 7-a-side football turf with FIFA-quality artificial grass…",
+        "address": {
+          "line": "Survey 42, Baner Road",
+          "city": "Pune",
+          "state": "Maharashtra",
+          "pincode": "411045"
+        },
+        "sports": ["football", "cricket"],
+        "pricePerHour": 1200,
+        "openTime": "06:00",
+        "closeTime": "23:00",
+        "amenities": ["Floodlights", "Changing rooms", "Free parking"],
+        "images": ["https://images.unsplash.com/…"],
+        "isActive": true,
+        "createdAt": "2026-12-23T08:10:00.000Z",
+        "updatedAt": "2026-12-23T08:10:00.000Z"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 12,
+      "total": 1,
+      "totalPages": 1,
+      "hasNextPage": false,
+      "hasPrevPage": false
+    }
+  }
+}
+```
+
+Other responses: `400` invalid query or field errors.
+
+#### `GET /api/turfs/:id`
+
+Returns one active turf by its 24-character hexadecimal id.
+
+**`200 OK`** — `{ "success": true, "message": "Turf fetched successfully", "data": { "turf": { … } } }`
+
+Other responses: `400` `"Invalid turf ID"` (malformed ObjectId), `404` `"Turf not found."`
+(unknown id **or** an inactive/hidden turf).
+
+#### `GET /api/turfs/manage`
+
+Owner/admin listing. Accepts every list query parameter above plus `status` (default
+`all`). Owner results are always scoped to `owner = req.user.id`; admin results cover
+every turf. Response shape is identical to `GET /api/turfs`.
+
+Other responses: `400` invalid query, `401` not logged in, `403` blocked account or not
+an owner/admin.
+
+#### `GET /api/turfs/manage/:id`
+
+Reads one turf for editing, including hidden turfs. Owners can read only their own
+turfs; admins can read any turf.
+
+**`200 OK`** — `{ "success": true, "message": "Turf fetched successfully", "data": { "turf": { … } } }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` blocked account, wrong role
+or another owner's turf (`"You do not have permission to manage this turf."`), `404`
+unknown id.
+
+#### `POST /api/turfs`
+
+Creates a turf owned by the logged-in user. CSRF-protected. The request body uses a
+**strict schema** — `ownerId`, `owner`, `_id` and any other unknown keys are rejected with
+`400`; the owner is always `req.user.id`.
+
+Request (only `name`, `address`, `sports` and `pricePerHour` are required; the rest show
+their defaults):
+
+```json
+{
+  "name": "Riverside Sports Park",
+  "description": "Two floodlit five-a-side pitches with covered seating.",
+  "address": {
+    "line": "12 Riverside Road",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "pincode": "411001"
+  },
+  "sports": ["football"],
+  "pricePerHour": 1000,
+  "openTime": "06:00",
+  "closeTime": "23:00",
+  "amenities": ["Floodlights", "Parking"],
+  "images": ["https://example.com/pitch.jpg"],
+  "isActive": true
+}
+```
+
+Field rules (create; also used for update subsets):
+
+| Field         | Required on create | Rules                                                                                               |
+| ------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
+| `name`        | Yes                | String, trimmed, 2–120 characters                                                                   |
+| `description` | No                 | String, trimmed, ≤1000 characters                                                                   |
+| `address`     | Yes                | Strict object: `line` required 1–200 chars; `city` required 1–80; optional `state` ≤80, `pincode` ≤12 |
+| `sports`      | Yes                | Non-empty array of supported sports, no duplicates, at most 7                                       |
+| `pricePerHour`| Yes                | Number, `0`–`1,000,000`                                                                             |
+| `openTime`    | No                 | `HH:mm` 24-hour time, default `"06:00"`                                                             |
+| `closeTime`   | No                 | `HH:mm` 24-hour time, default `"23:00"`; must be later than `openTime`                              |
+| `amenities`   | No                 | Array of ≤30 trimmed strings, each 1–50 chars; default `[]`                                         |
+| `images`      | No                 | Array of ≤10 valid `http://` or `https://` URLs, each ≤500 chars; default `[]`                      |
+| `isActive`    | No                 | Boolean, default `true` (active/public; `false` hides it from the public API and directory)          |
+
+**`201 Created`** — `{ "success": true, "message": "Turf created successfully", "data": { "turf": { … } } }`
+
+Other responses: `400` validation errors / unknown keys, `401` not logged in, `403` bad
+CSRF, blocked account or wrong role.
+
+#### `PATCH /api/turfs/:id`
+
+Partially updates a turf. CSRF-protected. Body is a strict object containing a non-empty
+subset of the editable fields above (the same rules apply; an empty body is `400`).
+`owner` can never be changed. If only one of `openTime`/`closeTime` is sent, the combined
+result must still have `closeTime > openTime`. Owners may update only their own turfs;
+admins may update any turf.
+
+**`200 OK`** — `{ "success": true, "message": "Turf updated successfully", "data": { "turf": { … } } }`
+
+Other responses: `400` invalid id or body / validation errors / unknown keys, `401` not
+logged in, `403` bad CSRF, blocked account, wrong role or another owner's turf, `404`
+unknown id.
+
+#### `DELETE /api/turfs/:id`
+
+Permanently deletes a turf. CSRF-protected. Owners may delete only their own turfs;
+admins may delete any turf.
+
+**`200 OK`** — `{ "success": true, "message": "Turf deleted successfully", "data": null }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
+wrong role or another owner's turf, `404` unknown id.
+
 ### Status codes at a glance
 
 | Status | When                                                                                     |
 | ------ | ---------------------------------------------------------------------------------------- |
-| `200`  | Successful read/login/logout/google/dashboard                                            |
-| `201`  | Registration created a user                                                               |
-| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id                        |
+| `200`  | Successful read, update, delete, login, logout, Google sign-in or dashboard              |
+| `201`  | Registration created a user, or a turf was created                                       |
+| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id or query parameter    |
 | `401`  | Not logged in, invalid/tampered/expired token, wrong credentials, invalid Google token   |
-| `403`  | Missing/invalid CSRF token, blocked account, role not allowed                             |
-| `404`  | Unknown route: `{ "success": false, "message": "Route not found: GET /api/x" }`          |
+| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf not owned by caller   |
+| `404`  | Unknown route, unknown turf, or a hidden turf requested through a public turf endpoint   |
 | `409`  | Duplicate email (or other unique value)                                                   |
 | `429`  | Too many authentication attempts (shared limit across `register`, `login`, `google`)     |
 | `500`  | Unexpected error (generic message in production; details logged server-side)              |
@@ -652,10 +950,10 @@ Sensitive fields are excluded from normal queries and also removed by `toJSON` /
 
 | Field          | Type / rules                                                                                 |
 | -------------- | -------------------------------------------------------------------------------------------- |
-| `owner`        | ObjectId ref `User`, required                                                               |
+| `owner`        | ObjectId ref `User`, required, indexed                                                      |
 | `name`         | String, required, trimmed, 2–120 characters                                                 |
-| `description`  | String, trimmed, max 2000 characters, default `""`                                          |
-| `address`      | Embedded object (no `_id`): `line` and `city` required; optional `state` (≤80), `pincode` (≤12) |
+| `description`  | String, optional, trimmed, max 1000 characters                                              |
+| `address`      | Embedded object (no `_id`): `line` required (≤200) and `city` required (≤80); optional `state` (≤80), `pincode` (≤12) |
 | `sports`       | Non-empty array of `football \| cricket \| badminton \| tennis \| basketball \| pickleball \| volleyball` |
 | `pricePerHour` | Number, required, minimum 0                                                                  |
 | `openTime`     | `HH:mm` 24-hour string, required, default `"06:00"`                                         |
@@ -664,7 +962,10 @@ Sensitive fields are excluded from normal queries and also removed by `toJSON` /
 | `images`       | Array of strings, default `[]`                                                               |
 | `isActive`     | Boolean, default `true`                                                                      |
 
-Indexes: `{ "address.city": 1, sports: 1 }`, `{ owner: 1, isActive: 1 }`.
+Indexes: `{ owner: 1 }`, `{ "address.city": 1, sports: 1 }`, `{ owner: 1, isActive: 1 }`.
+The API layer adds stricter rules on top of the schema (for example the `1,000,000` price
+cap, unique sports, amenity/image counts and URL checks). The safe API shape is built by
+`utils/publicTurf.ts`.
 
 ### `Slot`
 
@@ -710,26 +1011,29 @@ Indexes: `{ user: 1, createdAt: -1 }`, `{ turf: 1, createdAt: -1 }`, `{ slot: 1,
 Indexes: `{ providerPaymentId: 1 }` unique + sparse, `{ booking: 1 }`,
 `{ user: 1, createdAt: -1 }`.
 
-These models are not yet exposed through CRUD endpoints; only `User` is used by the
-Stage 2 auth/dashboard APIs.
+`User` and `Turf` are exposed through the API (auth/dashboard and turf endpoints).
+`Slot`, `Booking` and `Payment` are defined and tested at the model layer but are not yet
+exposed through routes; they are used in Stage 4.
 
 ---
 
 ## Roles & access control
 
-| Role     | Dashboard URL            | API endpoint                    | How it is assigned                                  |
-| -------- | ------------------------ | ------------------------------- | --------------------------------------------------- |
-| `player` | `/dashboard/player`      | `GET /api/dashboard/player`     | Default for all public registrations and new Google users |
-| `owner`  | `/dashboard/owner`       | `GET /api/dashboard/owner`      | Demo seed or a direct DB/admin update (Stage 3 UI)  |
-| `admin`  | `/dashboard/admin`       | `GET /api/dashboard/admin`      | Demo seed or a direct DB/admin update (Stage 3 UI)  |
+| Role     | Dashboard URL / Stage 3 UI                                    | API access                                                              | How it is assigned                                          |
+| -------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `player` | `/dashboard/player`; browse `/turfs` and `/turfs/[id]`        | Public turf browsing; own role dashboard                                | Default for all public registrations and new Google users   |
+| `owner`  | `/dashboard/owner`; `/dashboard/owner/turfs` (+ `/new`, `/[id]/edit`) | Public browsing + `/api/turfs/manage*` scoped to own turfs              | Demo seed or a direct DB update (admin user UI comes later) |
+| `admin`  | `/dashboard/admin`; `/dashboard/admin/turfs` (+ `/new`, `/[id]/edit`) | Public browsing + `/api/turfs/manage*` for every turf                   | Demo seed or a direct DB update (admin user UI comes later) |
 
 - Public registration and Google sign-up **never** assign `owner` or `admin`.
 - `verifyToken` reads the user from MongoDB on every request, so role changes and
   account blocking take effect immediately — even for tokens issued earlier.
 - Blocked users get `403` on every authenticated endpoint, including `/api/auth/me`.
 - The browser enforces the same rules for UX (`RequireAuth` redirects guests to
-  `/login?next=<path>` and sends wrong-role visitors to their own dashboard), but the API
-  is the source of truth.
+  `/login?next=<path>`, sends wrong-role visitors to their own dashboard and guards every
+  turf management page), but the API is the source of truth.
+- Turf ownership is never taken from request bodies or query strings: owners are scoped
+  by `req.user.id`, and management reads/updates/deletes verify the turf's owner.
 - Deleting an account immediately invalidates its existing tokens (`401`).
 
 ---
@@ -743,6 +1047,23 @@ Stage 2 auth/dashboard APIs.
   stripped by serialization transforms. Register/login/Google bodies use
   `z.strictObject`, so unknown fields (`role`, `status`, …) are rejected instead of
   ignored.
+- **Turf ownership enforcement** — `POST /api/turfs` always sets `owner` from the verified
+  session. Turf create/update schemas use `z.strictObject`, so `ownerId`, `owner`, `_id`
+  and unknown keys are rejected with `400`. Updates copy only an explicit allow-list of
+  fields, so ownership can never be reassigned. Owners only list and manage turfs where
+  `owner === req.user.id`; admins can manage any turf. Attempts by one owner to access
+  another owner's turf return `403`.
+- **Public exposure** — public list/detail endpoints are hard-wired to active turfs;
+  inactive turfs return `404` publicly so hidden venues are not revealed. Responses use
+  `toPublicTurf()`, which includes only the owner's `{ id, name }` — never emails or
+  internal fields.
+- **Turf input validation** — Zod checks every body, id param and list query. ObjectIds
+  must be 24 hex characters (`400 "Invalid turf ID"`), review text lengths and array caps
+  are enforced, image URLs must be `http(s)`, and unknown/duplicate query parameters are
+  rejected.
+- **Search safety** — search text is regex-escaped before being used in a MongoDB query,
+  so user input is matched literally (for example `.` or `(`) and cannot inject regular
+  expression behavior.
 - **Session cookies** — `turfbook_token` is `HttpOnly`, `Path=/`, `SameSite=Lax` in
   development and `SameSite=None; Secure` in production, with `Max-Age` matching
   `JWT_EXPIRES_IN`. Cross-site requests therefore only succeed from the CORS-approved
@@ -750,7 +1071,8 @@ Stage 2 auth/dashboard APIs.
 - **CSRF** — double-submit cookie: state-changing requests need the `turfbook_csrf`
   cookie and a matching `X-CSRF-Token` header (compared in constant time). The token is
   rotated on login/register/Google; the client keeps the latest token in memory and
-  retries once if the server reports a stale token.
+  retries once if the server reports a stale token. Turf `POST`, `PATCH` and `DELETE`
+  requests are CSRF-protected.
 - **Rate limiting** — `POST /api/auth/register`, `/login` and `/google` share a per-IP
   limit (default 10 per 15 minutes). Read-only `/csrf` and `/me` are not counted.
 - **Google verification** — the ID token signature, issuer, expiry and `aud` (our
@@ -762,9 +1084,12 @@ Stage 2 auth/dashboard APIs.
 - **Stateless JWT limitation** — there is no server-side session/revocation list.
   Logout clears the cookies, but a copy of a valid JWT remains usable until it expires.
   To revoke sessions immediately, block the account (all checks read the DB) or rotate
-  `JWT_SECRET`. Token blacklisting/refresh tokens are out of scope for Stage 2.
-- **Demo seed** — `npm run seed` writes known credentials. Use it only for local
-  development or demos; set `SEED_DEMO_PASSWORD` or skip seeding in production.
+  `JWT_SECRET`. Token blacklisting/refresh tokens are out of scope for Stage 3.
+- **Image URLs** — owners paste arbitrary `http(s)` image URLs; the client renders them
+  with a plain `<img>` and falls back to a branded placeholder on error. There is no
+  upload pipeline, moderation or image optimisation yet.
+- **Demo seed** — `npm run seed` writes known credentials and demo turfs. Use it only for
+  local development or demos; set `SEED_DEMO_PASSWORD` or skip seeding in production.
 - **Secrets** — keep `JWT_SECRET`, database credentials and any future Stripe secrets in
   `.env` files only. `.env.example` files are templates and must not contain secrets.
 
@@ -774,18 +1099,30 @@ Stage 2 auth/dashboard APIs.
 
 ### Routes
 
-| Route                  | Access                          | Behavior                                                                                     |
-| ---------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| `/`                    | Public                          | Landing page; navbar shows **Log in / Get started** for guests and **Dashboard** when signed in |
-| `/login`               | Guests (signed-in users leave)  | Email/password form, Google button, link to `/register`; honors safe `?next=`                  |
-| `/register`            | Guests (signed-in users leave)  | Name/email/password form with validation, Google button, link to `/login`                     |
-| `/dashboard`           | Signed-in users                 | Forwards to the user's role dashboard; guests are sent to `/login?next=/dashboard`            |
-| `/dashboard/player`    | `player` only                   | Player placeholder dashboard                                                                 |
-| `/dashboard/owner`     | `owner` only                    | Owner placeholder dashboard                                                                  |
-| `/dashboard/admin`     | `admin` only                    | Admin placeholder dashboard                                                                  |
+| Route                                    | Access             | Behavior                                                                                              |
+| ---------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `/`                                      | Public             | Landing page; navbar shows **Log in / Get started** for guests and **Dashboard** when signed in       |
+| `/turfs`                                 | Public             | Live turf directory; search, city, sport, price, sort and pagination are stored in the URL            |
+| `/turfs/[id]`                            | Public             | Details for one active turf (gallery, sports, amenities, hours, price, address); hidden/unknown shows a 404 state |
+| `/login`                                 | Guests             | Email/password form, Google button, link to `/register`; honors safe `?next=`                         |
+| `/register`                              | Guests             | Name/email/password form with validation, Google button, link to `/login`                             |
+| `/dashboard`                             | Signed-in users    | Forwards to the user's role dashboard; guests are sent to `/login?next=/dashboard`                    |
+| `/dashboard/player`                      | `player` only      | Player overview with a Browse turfs CTA                                                               |
+| `/dashboard/owner`                       | `owner` only       | Owner overview with a Manage your turfs CTA                                                           |
+| `/dashboard/admin`                       | `admin` only       | Admin overview with a Manage all turfs CTA                                                            |
+| `/dashboard/owner/turfs`                 | `owner` only       | Manage own turfs: filters, visibility status, sorting, pagination, edit / view / delete               |
+| `/dashboard/owner/turfs/new`             | `owner` only       | Create a turf (five-section form with inline validation)                                              |
+| `/dashboard/owner/turfs/[id]/edit`       | `owner` only       | Edit an own turf; shows clear 403/404/error states instead of an empty form                           |
+| `/dashboard/admin/turfs`                 | `admin` only       | Manage every turf on TurfBook (same tools, plus owner names)                                          |
+| `/dashboard/admin/turfs/new`             | `admin` only       | Create a turf as an admin                                                                             |
+| `/dashboard/admin/turfs/[id]/edit`       | `admin` only       | Edit any turf                                                                                         |
 
-All routes are statically prerenderable (the login/register forms read `?next=` inside a
-`Suspense` boundary, which Next.js 16 `cacheComponents` requires).
+Next.js 16 `cacheComponents` is enabled: routes that read `usePathname()` or
+`useSearchParams()` (`Navbar`, `TurfBrowse`, `TurfManager`, filter controls) are wrapped
+in `<Suspense>` boundaries with static fallbacks, and dynamic route pages resolve the
+`params` promise inside a `<Suspense>` child. The home page and public layout wrap the
+path-aware `Navbar` with a static `NavbarFallback`; dashboard pages wrap `RequireAuth` in
+a page-level `<Suspense>` with skeleton fallbacks.
 
 ### Auth state & redirects
 
@@ -793,20 +1130,60 @@ All routes are statically prerenderable (the login/register forms read `?next=` 
   load with cookies included. Status is `loading`, `authenticated` or
   `unauthenticated`; it exposes `login`, `register`, `loginWithGoogle`, `logout` and
   `clearSession`.
-- `RequireAuth` (used by the dashboard layout and each role page) shows a loader while
-  the session is checked. Guests are redirected to `/login?next=<pathname>`; a logged-in
-  user visiting another role's dashboard is redirected to their own dashboard.
+- `RequireAuth` (used by the dashboard layout and each protected page) shows a loader
+  while the session is checked. Guests are redirected to `/login?next=<pathname>`; a
+  logged-in user visiting another role's dashboard is redirected to their own dashboard.
 - After a successful login/registration, `getPostAuthPath()` sends the user to a safe
   relative `next` path. It rejects absolute URLs, protocol-relative URLs (`//evil.example`),
   backslashes, `/login` and `/register`, and ignores `next` targets that belong to a
   different role's dashboard.
-- `DashboardShell` displays the signed-in user, role, avatar initial and a logout button.
-  Logging out clears the session state and returns to `/login`; on narrow screens the
-  logout control collapses to an icon.
+- `DashboardShell` displays the signed-in user, role, avatar initial and a logout button,
+  plus section links: Overview, **Manage turfs** (owners/admins), Browse directory
+  (owners/admins), or Browse turfs (players). Logging out clears the session state and
+  returns to `/login`; on narrow screens the logout control collapses to an icon.
 - `RoleDashboard` calls `GET /api/dashboard/<role>` with the HttpOnly cookie to prove
-  server-side access, then renders the account summary and a "Coming in Stage 3" list.
-  A `401` clears the local session so `RequireAuth` redirects to login; other errors show
-  a retry button.
+  server-side access, then renders the account summary, a **What you can do now** list
+  and role-specific actions. A `401` (or `403` from the blocked-account check) clears the
+  local session so `RequireAuth` redirects to login; other errors show a retry button.
+
+### Turf directory & management (Stage 3)
+
+- **Shared domain helpers** — `src/lib/turfs.ts` holds turf types, sports/sort/status
+  options, display formatters (INR pricing, `HH:mm` → `h:mm AM/PM`, address, dates),
+  validation limits that mirror the server, URL ↔ filter conversion, API calls
+  (`getPublicTurfs`, `getPublicTurf`, `getManagedTurfs`, `getManagedTurf`, `createTurf`,
+  `updateTurf`, `deleteTurf`) and `isSessionEndingError()`. `src/lib/turfForm.ts` converts
+  between turf records and editable string fields, validates the form, builds the create/
+  update payload and maps server field errors back to inputs.
+- **Public directory (`TurfBrowse`)** — reads filters from the URL via
+  `useSearchParams`; search, city, sport, price and filters are applied with a form
+  submission while sort changes apply immediately. Pagination links keep all active
+  filters, requests abort when the query changes, retries are manual, and an
+  out-of-range page (for example after turfs are hidden) redirects to the last real page.
+  Loading, empty ("no turfs listed" vs "no turfs match"), and error states are separate.
+- **Filters (`TurfFilters`)** — rendered with `key={appliedQueryString}` so its draft
+  state resets when the applied URL changes (reset, back/forward) without effects.
+  Management mode adds a visibility dropdown (`all` / `active` / `inactive`).
+- **Details page (`TurfDetails`)** — validates the id client-side, fetches only active
+  turfs, swaps gallery photos, shows amenities/hours/location/pricing, and renders
+  distinct not-found and retryable error states.
+- **Management (`TurfManager`)** — shared by owner and admin dashboards, role-aware
+  copy and links, URL-driven filters/status/sort/pagination, a success banner after
+  create/update (`?notice=created|updated`), and an accessible `ConfirmDialog` before
+  deletion. Deleting the last turf on a page steps back a page; session-ending API
+  errors clear the local session.
+- **Forms (`TurfForm`, `TurfFormPage`)** — a controlled five-section form (basics,
+  location, sports/price/hours, amenities/photos, visibility) with inline client
+  validation, a focusable error summary, sport checkbox chips, newline-separated
+  amenities and photo URLs, and server field-error mapping. The payload never includes
+  an owner field. Edit mode loads the turf through `GET /api/turfs/manage/:id` and
+  handles forbidden, not-found and retryable errors. On success it returns to the
+  management list with a notice.
+- **Images (`TurfImage`)** — renders owner-supplied URLs with `object-cover` and remem-
+  bers which URL failed (so switching gallery photos retries automatically), falling
+  back to a branded pitch placeholder when the image is missing or broken.
+- **States (`TurfStates`)** — shared card/row/grid skeletons, details/form/browse
+  skeletons, `EmptyState` and `ErrorState` used across every turf page.
 
 ### API client & CSRF
 
@@ -833,22 +1210,27 @@ explanatory hint, so email/password login always works.
 
 ### Landing page
 
-The Stage 1 landing page is preserved and updated for Stage 2:
+The Stage 1 landing page is preserved and updated for Stage 3:
 
-1. **Sticky, auth-aware navbar** — guests see **Log in** and **Get started**; signed-in
-   users see **Dashboard** linking to their role dashboard (also in the mobile menu).
-2. **Hero** — headline, value proposition, CTAs and SVG pitch preview.
+1. **Sticky, auth-aware navbar** — logo, **Browse turfs** link (`/turfs`), section links,
+   and **Log in** / **Get started** for guests or **Dashboard** when signed in (also in
+   the mobile menu).
+2. **Hero** — headline, Stage 3 directory copy, **Browse turfs** and **For owners** CTAs,
+   and SVG pitch preview.
 3. **Sports marquee** — scrolling green ticker (disabled for reduced motion).
-4. **How it works**, **Features**, **Roles**, **For turf owners** — marketing sections.
-5. **FAQ** — native `<details>` accordion with updated Stage 2 answers.
+4. **How it works**, **Features**, **Roles**, **For turf owners** — updated for the live
+   directory and owner/admin management, with bookings/payments clearly marked as next.
+5. **FAQ** — native `<details>` accordion with five Stage 3 answers.
 6. **Get started** — build roadmap: Stage 1 Foundation **live**, Stage 2 Accounts &
-   Access **live**, Stage 3 Bookings & Payments **up next**, plus a **Create your account**
-   CTA linking to `/register`.
-7. **Footer** — brand, links to `/register`, stage status "Stage 2 · Accounts live".
+   Access **live**, Stage 3 Turfs & Directory **live**, Stage 4 Bookings & Payments **up
+   next**, plus CTAs to create an account and browse turfs.
+7. **Footer** — brand, links to `/turfs`, `/dashboard/owner`, `/register`, owner links,
+   and stage status "Stage 3 · Turf management live".
 
 Design tokens and fonts are unchanged from Stage 1 (navy/pitch green palette defined in
 `client/src/app/globals.css` under `@theme`; Barlow Condensed display, Geist body, Geist
-Mono labels).
+Mono labels). `src/lib/ui.ts` centralizes the shared button class strings used across the
+turf pages.
 
 ---
 
@@ -860,7 +1242,10 @@ Request
   → routes/index.ts
       ├── /api/health    → health module
       ├── /api/auth      → auth module (rate limit → Zod validation → controller → service → MongoDB)
-      └── /api/dashboard → verifyToken → checkBlocked → authorizeRoles(...) → controller
+      ├── /api/dashboard → verifyToken → checkBlocked → authorizeRoles(...) → controller
+      └── /api/turfs     → public GETs (active only)
+                         → management routes: verifyToken → checkBlocked → authorizeRoles("owner", "admin")
+                           → Zod validation (body / params / query) → controller → service → MongoDB
   → success: { success: true, message, data }
   → unknown route: notFoundHandler (404)
   → thrown error: errorHandler (AppError | Zod | Mongoose | duplicate key | 500)
@@ -869,17 +1254,24 @@ Request
 - **`config/`** — environment validation (`env.ts`), database lifecycle (`database.ts`)
   and Google token verification (`google.ts`).
 - **`constants/`** — shared enums (`USER_ROLES`, `USER_STATUSES`, `SPORTS`,
-  `BOOKING_STATUSES`, …) used by models and validators.
-- **`models/`** — Mongoose schemas. `User` hides secrets by default; the other models
-  are ready for Stage 3 features and not exposed through routes yet.
+  `TURF_SORT_OPTIONS`, `TURF_STATUS_FILTERS`, `BOOKING_STATUSES`, …) used by models and
+  validators.
+- **`models/`** — Mongoose schemas. `User` hides secrets by default; `Turf` is exposed
+  through the turf module; `Slot`, `Booking` and `Payment` are ready for Stage 4.
 - **`middleware/`** — `csrfProtection` (global on `/api`), `authRateLimiter`,
   `verifyToken` (JWT → fresh DB user), `checkBlocked`, `authorizeRoles`,
-  `validateRequest` and the central `errorHandler`.
+  `validateRequest` (body, params and query; parsed query is stored on
+  `res.locals.query` because Express 5 `req.query` is read-only) and the central
+  `errorHandler`.
 - **`modules/<feature>/`** — each feature owns its routes, controller, service and
-  validation. Stage 2 has `auth` and `dashboard` modules alongside `health`.
+  validation. Stage 3 has `auth`, `turfs` and `dashboard` modules alongside `health`.
+  `turf.routes.ts` registers the static `/manage` routes before `/:id` so `manage` is
+  never treated as a turf id.
 - **`utils/`** — `AppError`, cookie helpers, JWT helpers, bcrypt helpers, duration
-  parsing and `toPublicUser`.
-- **`scripts/seed.ts`** — CLI seed script; run via `npm run seed`.
+  parsing, `toPublicUser` and `toPublicTurf`.
+- **`scripts/seed.ts`** — CLI seed script; run via `npm run seed`. It upserts the demo
+  users and demo turfs with `findOne` + `save`/`create` so full document validation runs
+  (the `closeTime > openTime` rule needs the document).
 - **`app.ts`** — builds the Express app (exported for tests without listening).
 - **`server.ts`** — runtime entry point: connect DB, listen, handle `SIGINT`/`SIGTERM`.
 
@@ -896,9 +1288,11 @@ imports end in `.js` (for example `./config/env.js`) even though the source file
 | Check                                                            | Result                                                        |
 | ---------------------------------------------------------------- | ------------------------------------------------------------- |
 | `server`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass                                                          |
-| `server`: `npm test`                                             | **51 / 51 tests pass** (in-memory MongoDB, sequential)        |
-| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass; all 9 routes statically prerendered                     |
-| Seed script against a scratch in-memory database                 | 3 users created with bcrypt hashes; re-run kept the count at 3 and is idempotent |
+| `server`: `npm test`                                             | **82 / 82 tests pass** (in-memory MongoDB, sequential)        |
+| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass; build generates 18 pages (dynamic `/turfs/[id]` and owner/admin edit routes partially prerendered) |
+| Seed script against the local development database               | First run created 3 users + 4 turfs; second run updated the same 4 turfs (no duplicates) |
+| Public API after seeding (`GET /api/turfs`)                      | Returns 3 active turfs, excludes the hidden one, owner shape is `{ id, name }` |
+| Page smoke checks against local dev servers                      | `/`, `/turfs`, `/turfs/<id>`, `/turfs/not-a-valid-id`, `/dashboard/owner/turfs`, `/dashboard/owner/turfs/new`, `/dashboard/admin/turfs` all returned `200` with expected titles and no error markup |
 
 Backend test coverage by file:
 
@@ -932,8 +1326,27 @@ Backend test coverage by file:
   slot uniqueness rule (same turf/date/start rejected, variants allowed), payment
   `providerPaymentId` sparse uniqueness, and that `User.passwordHash`/`googleId` are not
   selected or serialised by default.
+- **`turfs.test.ts`** (16 tests) — public list/detail only show active turfs with safe
+  shapes (no owner email/`__v`); invalid ids rejected with `400` on every id-based
+  endpoint; guests and players blocked from management endpoints while guests can browse;
+  CSRF required for turf mutations; blocked owner loses access immediately; owners create
+  turfs with ownership from the session and defaults applied; client-supplied `ownerId`/
+  `owner`/unknown keys rejected; full Zod validation of every field; owners can read,
+  update and delete their own turfs including hidden ones; update rules (`closeTime >
+  openTime`, non-empty body, strict keys); owners cannot read/update/delete another
+  owner's turfs; admins can view, create, update and delete every turf; deleting an owner
+  invalidates their management session.
+- **`turfs.query.test.ts`** (15 tests) — search matches name, description, city and
+  amenities case-insensitively; search text is escaped and never treated as a regex;
+  city filter is case-insensitive and exact; sport filter alone and combined; inclusive
+  price filters; combined search/location/sport/price; invalid query parameters return
+  `400`; duplicate scalar parameters rejected; empty values fall back to defaults;
+  sorting verified for all six orders; pagination slices and metadata (`total`,
+  `totalPages`, `hasNextPage`, `hasPrevPage`); management list scoping (owners see only
+  their own, admins see all); management status filter; management combined query;
+  management rejects invalid and unknown params.
 
-### Browser walkthrough
+### Browser walkthrough (Stage 2)
 
 A temporary Puppeteer harness (not committed) drove real Chrome against a production
 build of the client and the built API backed by an in-memory MongoDB seeded with the
@@ -957,6 +1370,10 @@ demo accounts. **25 browser checks passed**:
   register, and player dashboard; mobile menu shows the right guest/signed-in actions and
   hides desktop-only header buttons.
 
+Stage 3 UI was verified through lint, typecheck, the production build, the API test
+suite and server-rendered page smoke checks listed above; a full Stage 3 browser
+walkthrough was not automated in this environment.
+
 Not covered by automation: a real Google account consent flow (needs live Google
 credentials and a human). The server-side Google flow is covered by mocked
 `verifyIdToken` tests, and the unconfigured fallback is covered in the browser.
@@ -971,6 +1388,15 @@ credentials and a human). The server-side Google flow is covered by mocked
 - **`503` from `/api/health` with `"database": "disconnected"`** — MongoDB is not
   reachable. Start your local MongoDB service or check `MONGODB_URI` in `server/.env`.
   Restart the server after fixing the URI.
+- **The directory says "No turfs listed yet"** — no active turfs exist yet. Run
+  `npm run seed` in `server/` to load the demo turfs, or log in as an owner/admin and add
+  one from the dashboard. Inactive (hidden) turfs never appear publicly.
+- **A turf page shows "Turf not found"** — the id is invalid, the turf was deleted, or
+  it is currently inactive. Owners/admins can still open it from `/dashboard/owner/turfs`
+  or `/dashboard/admin/turfs` and switch visibility on in Edit.
+- **`403` "You do not have permission to manage this turf."** — you are logged in as an
+  owner trying to open, edit or delete another owner's turf. Use the owner account that
+  owns it (for the demo turfs, `owner@turfbook.dev`) or an admin account.
 - **Google button is disabled or says "not configured"** — set the same client id in
   `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env.local`
   (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`), then restart the API and restart/rebuild the client
@@ -989,6 +1415,10 @@ credentials and a human). The server-side Google flow is covered by mocked
 - **`401` after changing a role or blocking a user** — this is expected: role and status
   are read from the database on every request. Blocked accounts get `403`, deleted
   accounts get `401`.
+- **Build error "URL data `usePathname()` / `useSearchParams()` in a Client Component
+  outside of `<Suspense>`"** — with Next.js 16 `cacheComponents`, any client component
+  reading those hooks must sit inside a `<Suspense>` boundary with a fallback. Keep the
+  existing wrappers around `Navbar`, `TurfBrowse`, `TurfManager` and the dashboard pages.
 - **Browser CORS error** — `CLIENT_URL` must exactly match the origin shown in the
   browser (scheme + host + port), e.g. `http://localhost:3000`; credentials are only
   allowed for that origin.
@@ -1006,10 +1436,10 @@ credentials and a human). The server-side Google flow is covered by mocked
 
 ## What's next
 
-- **Stage 3 — Bookings & Payments** — turf listing CRUD for owners, availability/slot
-  management, real-time slot booking, Stripe Sandbox checkout, owner earnings/payout
-  views, admin moderation, and booking history using the `Turf`, `Slot`, `Booking` and
-  `Payment` models already in place.
+- **Stage 4 — Bookings & Payments** — slot generation/management, real-time slot booking,
+  Stripe Sandbox checkout, booking history, owner earnings/payout views and admin
+  moderation for bookings and payments using the `Slot`, `Booking` and `Payment` models
+  already in place; later phases can add admin user management and profile settings.
 
-Built for the Web Instructor Trainee assessment. Stage 2 complete; booking and payment
-logic intentionally deferred to Stage 3.
+Built for the Web Instructor Trainee assessment. Stages 1–3 complete; slot booking and
+payment logic intentionally deferred to Stage 4.

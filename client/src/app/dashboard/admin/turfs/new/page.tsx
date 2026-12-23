@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { RequireAuth } from "@/components/auth/RequireAuth";
 import { TurfFormPage } from "@/components/turfs/TurfFormPage";
+import { TurfFormSkeleton } from "@/components/turfs/TurfStates";
 
 export const metadata: Metadata = {
   title: "Add a turf — TurfBook admin dashboard",
@@ -9,8 +11,10 @@ export const metadata: Metadata = {
 
 export default function NewAdminTurfPage() {
   return (
-    <RequireAuth allowedRole="admin">
-      <TurfFormPage role="admin" mode="create" />
-    </RequireAuth>
+    <Suspense fallback={<TurfFormSkeleton />}>
+      <RequireAuth allowedRole="admin">
+        <TurfFormPage role="admin" mode="create" />
+      </RequireAuth>
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RequireAuth } from "@/components/auth/RequireAuth";
@@ -16,9 +16,13 @@ import { ROLE_LABELS, dashboardPath } from "@/lib/auth";
  */
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
-    <RequireAuth fullScreen>
-      <DashboardFrame>{children}</DashboardFrame>
-    </RequireAuth>
+    // usePathname() is runtime URL data under Cache Components, so the
+    // path-aware shell streams in behind Suspense.
+    <Suspense fallback={<PageLoader fullScreen label="Loading your dashboard…" />}>
+      <RequireAuth fullScreen>
+        <DashboardFrame>{children}</DashboardFrame>
+      </RequireAuth>
+    </Suspense>
   );
 }
 

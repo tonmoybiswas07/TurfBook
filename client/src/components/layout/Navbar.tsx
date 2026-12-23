@@ -17,6 +17,30 @@ const NAV_LINKS = [
   { label: "FAQ", href: "/#faq" },
 ];
 
+/**
+ * Static header shown while the path-aware Navbar resolves inside <Suspense>.
+ * It renders the same frame so there is no layout shift on first paint.
+ */
+export function NavbarFallback() {
+  return (
+    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-navy-950/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-[76px] w-full max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-10">
+        <Link
+          href="/"
+          aria-label="TurfBook — home"
+          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pitch-400"
+        >
+          <Logo />
+        </Link>
+        <span
+          aria-hidden
+          className="hidden h-10 w-28 animate-pulse rounded-full bg-white/10 sm:block"
+        />
+      </div>
+    </header>
+  );
+}
+
 export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { status, user } = useAuth();

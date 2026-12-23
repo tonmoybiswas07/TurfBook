@@ -24,10 +24,10 @@ export default function EditAdminTurfPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <RequireAuth allowedRole="admin">
-      <Suspense fallback={<TurfFormSkeleton />}>
+    <Suspense fallback={<TurfFormSkeleton />}>
+      <RequireAuth allowedRole="admin">
         <EditAdminTurfRoute params={params} />
-      </Suspense>
-    </RequireAuth>
+      </RequireAuth>
+    </Suspense>
   );
 }
