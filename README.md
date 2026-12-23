@@ -2007,12 +2007,20 @@ imports end in `.js` (for example `./config/env.js`) even though the source file
 
 | Check                                                            | Result                                                        |
 | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `server`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass                                                          |
-| `server`: `npm test`                                             | **82 / 82 tests pass** (in-memory MongoDB, sequential)        |
-| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass; build generates 18 pages (dynamic `/turfs/[id]` and owner/admin edit routes partially prerendered) |
-| Seed script against the local development database               | First run created 3 users + 4 turfs; second run updated the same 4 turfs (no duplicates) |
-| Public API after seeding (`GET /api/turfs`)                      | Returns 3 active turfs, excludes the hidden one, owner shape is `{ id, name }` |
-| Page smoke checks against local dev servers                      | `/`, `/turfs`, `/turfs/<id>`, `/turfs/not-a-valid-id`, `/dashboard/owner/turfs`, `/dashboard/owner/turfs/new`, `/dashboard/admin/turfs` all returned `200` with expected titles and no error markup |
+| `server`: `npm run lint`, `npm run typecheck`                    | Pass (including the Stage 4 seed-script update)               |
+| `server`: `npm test` (builds first)                              | **99 / 99 tests pass** (in-memory MongoDB, sequential)        |
+| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass with no warnings; production build generates 27 pages/route entries, including `/turfs/[id]/book`, player bookings, and owner/admin slot and booking routes (dynamic routes partially prerendered) |
+| Seed script against the local development database (Stage 3 run) | First run created 3 users + 4 turfs; second run updated the same 4 turfs (no duplicates) |
+| Public API after seeding (`GET /api/turfs`, Stage 3 run)         | Returned 3 active turfs, excluded the hidden one, owner shape `{ id, name }` |
+| Page smoke checks against local dev servers (Stage 3 run)        | `/`, `/turfs`, `/turfs/<id>`, `/turfs/not-a-valid-id`, `/dashboard/owner/turfs`, `/dashboard/owner/turfs/new`, `/dashboard/admin/turfs` all returned `200` with expected titles and no error markup |
+
+For the final Stage 4 run, local MongoDB was not running, so the seed script's new
+demo-slot section was verified with typecheck/lint and its idempotent `$setOnInsert` logic
+was reviewed rather than executed against a local database; run `npm run seed` after
+starting MongoDB to load the upcoming demo slots. The booking/slot logic itself is covered
+end-to-end by the in-memory MongoDB test suite below. Stage 4 UI was verified through
+lint, typecheck, the production build and the API test suite; a full Stage 4 browser
+walkthrough was not automated in this environment.
 
 Backend test coverage by file:
 
@@ -2043,9 +2051,10 @@ Backend test coverage by file:
 - **`models.test.ts`** — for all five models: defaults, normalisation, timestamps,
   references and populate, validation errors per field (required, enums, ranges, time
   format, `endTime > startTime`, currency, etc.), unique/sparse/compound indexes, the
-  slot uniqueness rule (same turf/date/start rejected, variants allowed), payment
-  `providerPaymentId` sparse uniqueness, and that `User.passwordHash`/`googleId` are not
-  selected or serialised by default.
+  slot uniqueness rule (same turf/date/start rejected, variants allowed), booking statuses
+  (`pending`/`approved`/`rejected`/`cancelled`/`completed`, default `pending`, default
+  currency `INR`), payment `providerPaymentId` sparse uniqueness, and that
+  `User.passwordHash`/`googleId` are not selected or serialised by default.
 - **`turfs.test.ts`** (16 tests) — public list/detail only show active turfs with safe
   shapes (no owner email/`__v`); invalid ids rejected with `400` on every id-based
   endpoint; guests and players blocked from management endpoints while guests can browse;
@@ -2065,6 +2074,32 @@ Backend test coverage by file:
   `totalPages`, `hasNextPage`, `hasPrevPage`); management list scoping (owners see only
   their own, admins see all); management status filter; management combined query;
   management rejects invalid and unknown params.
+- **`slots.test.ts`** (7 tests) — owner creates, lists, updates and deletes a slot for an
+  own turf (price defaults to the turf's hourly rate, safe shape, pagination metadata);
+  management list status filters and pagination; overlapping slots rejected (`409`) while
+  adjacent slots and other turfs/days are allowed; validation rejects bad dates, past
+  dates, malformed times, `endTime <= startTime`, slots outside the turf's opening hours
+  and unknown fields; slot permissions for guests, players, other owners and admins
+  (including CSRF and blocked accounts); public listing exposes only `available` slots of
+  active turfs for a date, returns `[]` for past dates and hides inactive turfs; booked
+  slots and slots with an active booking are locked from edits, and slots with booking
+  history (or booked status) cannot be deleted.
+- **`bookings.test.ts`** (7 tests) — a player books an available slot with the
+  server-calculated price, `INR` currency and `pending` status (strict `{ slotId }` body
+  rejects price/status/user/owner keys); booking rejects unknown/blocked/booked slots,
+  inactive turfs, past dates and bad input; double booking the same slot is prevented
+  (`409`, slot remains booked and only one booking exists); players see only their own
+  bookings with status filters, pagination and summary, and cannot read another player's
+  booking; players cancel eligible pending/approved bookings (slot released,
+  `cancelledAt` set), cannot cancel others' bookings, terminal or past bookings (`409`),
+  and other roles cannot cancel; owners view and manage bookings only for their own turfs
+  (approve, reject, complete transitions; `403` for another owner's bookings/turf,
+  `409` for invalid transitions or wrong-role access); admins can view and manage every
+  booking, including cancelling any eligible booking.
+- **`bookings.concurrency.test.ts`** (3 tests) — parallel booking requests from different
+  players for one slot yield exactly one success and no double booking; concurrent
+  requests from the same player cannot double book; concurrent approve and reject on the
+  same pending booking let exactly one win while the slot and booking stay consistent.
 
 ### Browser walkthrough (Stage 2)
 
@@ -2091,8 +2126,11 @@ demo accounts. **25 browser checks passed**:
   hides desktop-only header buttons.
 
 Stage 3 UI was verified through lint, typecheck, the production build, the API test
-suite and server-rendered page smoke checks listed above; a full Stage 3 browser
-walkthrough was not automated in this environment.
+suite and server-rendered page smoke checks listed above. Stage 4 UI was verified through
+lint, typecheck, the production build (all 27 route entries including the new slot and
+booking pages) and the full backend test suite (99 tests, including slot, booking,
+authorization and concurrency coverage). A full Stage 3 or Stage 4 browser walkthrough
+was not automated in this environment.
 
 Not covered by automation: a real Google account consent flow (needs live Google
 credentials and a human). The server-side Google flow is covered by mocked
@@ -2116,7 +2154,45 @@ credentials and a human). The server-side Google flow is covered by mocked
   or `/dashboard/admin/turfs` and switch visibility on in Edit.
 - **`403` "You do not have permission to manage this turf."** — you are logged in as an
   owner trying to open, edit or delete another owner's turf. Use the owner account that
-  owns it (for the demo turfs, `owner@turfbook.dev`) or an admin account.
+  owns it (for the demo turfs, `owner@turfbook.dev`) or an admin account. The same rule
+  applies to `403` messages about managing slots or bookings for another owner's turf.
+- **`409` "This slot overlaps an existing slot (…)"** — the new or edited slot's time
+  range intersects another slot on the same turf and date. Pick a free window; adjacent
+  windows (for example `07:00–08:00` and `08:00–09:00`) are allowed. A `409` about a start
+  time already existing comes from the unique `{ turf, date, startTime }` index.
+- **`409` "This slot is booked and can't be changed. Manage the booking instead."** —
+  booked slots (or slots with a pending/approved booking) are locked so a reservation
+  never moves. Use the linked booking in `/dashboard/owner/bookings` or
+  `/dashboard/admin/bookings` to reject/cancel it first.
+- **`409` "This slot has booking history and can't be deleted. Block it instead."** —
+  slots referenced by any booking (even cancelled/completed) are kept for history. Set
+  the slot's status to `blocked` instead of deleting it.
+- **`409` "This slot is no longer available. Please pick another slot."** — the slot was
+  booked, blocked or changed before the request completed (including losing a concurrent
+  race). Go back to the turf page and pick another open slot; the list refreshes
+  availability.
+- **`409` "Only pending bookings can be approved." / "…rejected." / "Only approved
+  bookings can be marked as completed."** — the booking already moved to another status
+  (for example another owner/admin acted on it, or the player cancelled). Refresh the
+  page to see its current status.
+- **`409` "Past bookings cannot be cancelled."** — cancellation is only allowed before
+  the slot's calendar day (IST). Contact the turf owner for help; the slot has already
+  passed.
+- **No slots appear on a turf page** — that date has no `available` slots (or the turf's
+  slots are booked/blocked). Run `npm run seed` in `server/` with MongoDB running to add
+  demo slots for tomorrow and the day after (IST), or log in as the owner/admin and create
+  slots under **Slots**. Slot dates and "past" checks use IST (`UTC+05:30`), so a date
+  that is still "today" in your timezone may already be past or future in IST.
+- **`400` "Slots must be within the turf's opening hours (…)."** — the slot's
+  `startTime`/`endTime` must fit entirely inside the turf's `openTime`–`closeTime`. Edit
+  the turf's hours or choose a time inside them. Past-date slot creation returns `400`
+  with the field `date`.
+- **`403` "Only player accounts can book slots."** — owners and admins cannot create
+  bookings; log in with a player account (for example `player@turfbook.dev`). Owners and
+  admins manage bookings through their booking-requests pages instead.
+- **Owner/admin pages show a booking as 403/404** — owners can only open bookings for
+  their own turfs; admins can open every booking. Use `/dashboard/owner/bookings` or
+  `/dashboard/admin/bookings` rather than a player booking URL.
 - **Google button is disabled or says "not configured"** — set the same client id in
   `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env.local`
   (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`), then restart the API and restart/rebuild the client
@@ -2138,7 +2214,8 @@ credentials and a human). The server-side Google flow is covered by mocked
 - **Build error "URL data `usePathname()` / `useSearchParams()` in a Client Component
   outside of `<Suspense>`"** — with Next.js 16 `cacheComponents`, any client component
   reading those hooks must sit inside a `<Suspense>` boundary with a fallback. Keep the
-  existing wrappers around `Navbar`, `TurfBrowse`, `TurfManager` and the dashboard pages.
+  existing wrappers around `Navbar`, `TurfBrowse`, `TurfManager`, `TurfSlots`,
+  `SlotManager`, `MyBookings`, `BookingManager`, `BookingConfirm` and every dashboard page.
 - **Browser CORS error** — `CLIENT_URL` must exactly match the origin shown in the
   browser (scheme + host + port), e.g. `http://localhost:3000`; credentials are only
   allowed for that origin.
@@ -2156,10 +2233,12 @@ credentials and a human). The server-side Google flow is covered by mocked
 
 ## What's next
 
-- **Stage 4 — Bookings & Payments** — slot generation/management, real-time slot booking,
-  Stripe Sandbox checkout, booking history, owner earnings/payout views and admin
-  moderation for bookings and payments using the `Slot`, `Booking` and `Payment` models
-  already in place; later phases can add admin user management and profile settings.
+- **Stage 5 — Payments & Payouts** — Stripe Sandbox checkout for approved bookings,
+  payment records using the existing `Payment` model, refund handling when a paid booking
+  is cancelled, owner earnings/payout views and admin payment oversight. Stages 1–4
+  intentionally collect no card data and process no money.
+- **Later phases** — admin user-management screens, profile/account settings, password
+  reset/email verification, recurring or bulk slot generation and image uploads.
 
-Built for the Web Instructor Trainee assessment. Stages 1–3 complete; slot booking and
-payment logic intentionally deferred to Stage 4.
+Built for the Web Instructor Trainee assessment. Stages 1–4 complete; online payment
+processing is intentionally deferred to Stage 5.
