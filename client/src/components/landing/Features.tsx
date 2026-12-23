@@ -1,5 +1,5 @@
 import {
-  CreditCardIcon,
+  CalendarCheckIcon,
   LayoutDashboardIcon,
   MapPinIcon,
   SearchIcon,
@@ -40,10 +40,10 @@ const FEATURES = [
     icon: UsersIcon,
   },
   {
-    title: "Bookings & payments next",
+    title: "Live slots & booking requests",
     description:
-      "Live slot availability, instant booking confirmation and Stripe checkout are up next on the roadmap.",
-    icon: CreditCardIcon,
+      "Owners publish hourly slots, players request open ones and owners approve or reject — with overlap and double-booking protection.",
+    icon: CalendarCheckIcon,
   },
 ];
 
@@ -67,7 +67,7 @@ export function Features() {
               <span className="text-pitch-400">get on the pitch.</span>
             </>
           }
-          description="The turf directory and owner tools are live today. Bookings and payments are warming up on the sidelines — for players, owners and admins alike."
+          description="The turf directory, owner tools and slot bookings are live today. Online payments are warming up on the sidelines."
         />
 
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:mt-16 lg:grid-cols-3">

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { FormField } from "@/components/auth/FormField";
 import { InlineError } from "@/components/bookings/BookingStates";
@@ -264,20 +263,7 @@ export function SlotForm({
 
   return (
     <form onSubmit={(event) => void handleSubmit(event)} noValidate>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-pitch-300 uppercase">
-            <PlusIcon className="size-4" />
-            New slot
-          </p>
-          <p className="mt-1.5 text-sm text-mist-300">
-            Slots must sit inside the turf&apos;s opening hours and can&apos;t
-            overlap each other.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <SelectField
           label="Turf"
           value={turfId}

@@ -44,18 +44,28 @@ function DashboardFrame({ children }: { children: ReactNode }) {
 
   const initial = user.name.trim().charAt(0).toUpperCase() || "T";
   const basePath = dashboardPath(user.role);
-  const isManager = user.role === "owner" || user.role === "admin";
-
-  const navItems = isManager
-    ? [
-        { label: "Overview", href: basePath },
-        { label: "Manage turfs", href: `${basePath}/turfs` },
-        { label: "Browse directory", href: "/turfs" },
-      ]
-    : [
-        { label: "Overview", href: basePath },
-        { label: "Browse turfs", href: "/turfs" },
-      ];
+  const navItems =
+    user.role === "player"
+      ? [
+          { label: "Overview", href: basePath },
+          { label: "My bookings", href: `${basePath}/bookings` },
+          { label: "Browse turfs", href: "/turfs" },
+        ]
+      : user.role === "admin"
+        ? [
+            { label: "Overview", href: basePath },
+            { label: "Manage turfs", href: `${basePath}/turfs` },
+            { label: "Slots", href: `${basePath}/slots` },
+            { label: "All bookings", href: `${basePath}/bookings` },
+            { label: "Browse directory", href: "/turfs" },
+          ]
+        : [
+            { label: "Overview", href: basePath },
+            { label: "Manage turfs", href: `${basePath}/turfs` },
+            { label: "Slots", href: `${basePath}/slots` },
+            { label: "Booking requests", href: `${basePath}/bookings` },
+            { label: "Browse directory", href: "/turfs" },
+          ];
 
   function isNavActive(href: string): boolean {
     if (href === "/turfs") {
@@ -146,8 +156,8 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.06] px-5 py-5 text-center text-xs text-mist-400">
-        TurfBook · Stage 3 preview — turf management is live. Bookings and
-        payments arrive in the next phase.
+        TurfBook · Stage 4 preview — slot management and bookings are live.
+        Online payments arrive in a later phase.
       </footer>
     </div>
   );

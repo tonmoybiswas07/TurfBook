@@ -1,18 +1,26 @@
 /**
- * Seeds one demo user for each role (player, owner, admin) plus four demo
- * turfs owned by the demo owner (three active, one hidden).
+ * Seeds one demo user for each role (player, owner, admin), four demo turfs
+ * owned by the demo owner (three active, one hidden), and a handful of
+ * upcoming demo slots for the active turfs (tomorrow and the day after, IST).
  *
  * Run with:  npm run seed
  * Optional:  SEED_DEMO_PASSWORD=YourPassword1 npm run seed
  *
  * The script is safe to re-run: existing demo accounts and turfs are updated
- * in place rather than duplicated.
+ * in place, and demo slots are only inserted when missing (booked slots are
+ * never overwritten).
  */
 import { connectDatabase, disconnectDatabase } from "../config/database.js";
+import type { SlotStatus } from "../constants/booking.js";
 import type { Sport } from "../constants/turf.js";
 import type { UserRole } from "../constants/user.js";
+import { Slot } from "../models/Slot.js";
 import { Turf } from "../models/Turf.js";
 import { User } from "../models/User.js";
+import {
+  parseDateOnly,
+  todayDateOnly,
+} from "../utils/bookingTime.js";
 import { hashPassword } from "../utils/password.js";
 
 interface DemoUser {
@@ -157,6 +165,25 @@ const DEMO_TURFS: DemoTurf[] = [
   },
 ];
 
+const DEMO_SLOT_WINDOWS: {
+  startTime: string;
+  endTime: string;
+  status: SlotStatus;
+}[] = [
+  { startTime: "07:00", endTime: "08:00", status: "available" },
+  { startTime: "08:00", endTime: "09:00", status: "available" },
+  { startTime: "09:00", endTime: "10:00", status: "available" },
+  { startTime: "10:00", endTime: "11:00", status: "blocked" },
+];
+
+const DEMO_SLOT_DAYS_AHEAD = [1, 2];
+
+function addDaysToDateKey(dateKey: string, days: number): string {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 async function seedDemoUsers(): Promise<string> {
   await connectDatabase();
   console.log("Seeding demo users...");
@@ -223,10 +250,62 @@ async function seedDemoTurfs(ownerId: string): Promise<void> {
   );
 }
 
+async function seedDemoSlots(ownerId: string): Promise<void> {
+  console.log("Seeding upcoming demo slots (tomorrow and the day after)...");
+
+  const activeTurfNames = DEMO_TURFS.filter((turf) => turf.isActive).map(
+    (turf) => turf.name,
+  );
+  const turfs = await Turf.find({
+    owner: ownerId,
+    isActive: true,
+    name: { $in: activeTurfNames },
+  });
+
+  const todayKey = todayDateOnly();
+  let created = 0;
+  let existing = 0;
+
+  for (const turf of turfs) {
+    for (const daysAhead of DEMO_SLOT_DAYS_AHEAD) {
+      const dateKey = addDaysToDateKey(todayKey, daysAhead);
+      const date = parseDateOnly(dateKey);
+      if (!date) continue;
+
+      for (const window of DEMO_SLOT_WINDOWS) {
+        // Keyed by turf/date/startTime: never overwrites a slot that already
+        // exists (for example one a player has booked).
+        const result = await Slot.updateOne(
+          { turf: turf._id, date, startTime: window.startTime },
+          {
+            $setOnInsert: {
+              turf: turf._id,
+              date,
+              startTime: window.startTime,
+              endTime: window.endTime,
+              price: turf.pricePerHour,
+              status: window.status,
+            },
+          },
+          { upsert: true, runValidators: true, setDefaultsOnInsert: true },
+        );
+
+        if (result.upsertedCount > 0) created += 1;
+        else existing += 1;
+      }
+    }
+  }
+
+  console.log(
+    `  ${created} slot${created === 1 ? "" : "s"} created, ${existing} already existed across ${turfs.length} active turf${turfs.length === 1 ? "" : "s"}.`,
+  );
+}
+
 async function main(): Promise<void> {
   try {
     const ownerId = await seedDemoUsers();
     await seedDemoTurfs(ownerId);
+    await seedDemoSlots(ownerId);
   } catch (error) {
     console.error("Failed to seed demo data:", error);
     process.exitCode = 1;

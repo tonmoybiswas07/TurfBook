@@ -24,7 +24,7 @@ const STEPS = [
     number: "03",
     title: "Book & play",
     description:
-      "Live slot availability, instant booking and secure Stripe checkout arrive in the next phase. Then just show up and play.",
+      "Pick an open slot and send a booking request. The turf owner approves it and your game is on — pay at the venue. Online payments arrive in a later phase.",
     icon: CreditCardIcon,
   },
 ];
@@ -41,7 +41,7 @@ export function HowItWorks() {
               <span className="text-pitch-400">three steps.</span>
             </>
           }
-          description="Finding a pitch should be as quick as kick-off. Browse and compare venues now — live slot booking and checkout arrive in the next phase."
+          description="Finding a pitch should be as quick as kick-off. Browse venues, choose an open slot and get owner approval in a few taps."
         />
 
         <ol className="mt-12 grid gap-5 md:grid-cols-3 lg:mt-16">

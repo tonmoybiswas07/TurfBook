@@ -2,14 +2,13 @@ import Link from "next/link";
 import {
   ArrowRightIcon,
   CalendarCheckIcon,
-  CreditCardIcon,
   LayoutDashboardIcon,
 } from "@/components/ui/Icons";
 
 const OWNER_BENEFITS = [
   { label: "Publish your venue in minutes", icon: LayoutDashboardIcon },
   { label: "Control pricing, hours & visibility", icon: CalendarCheckIcon },
-  { label: "Bookings & payouts arriving next", icon: CreditCardIcon },
+  { label: "Approve booking requests in one place", icon: CalendarCheckIcon },
 ];
 
 export function OwnersCta() {
@@ -40,7 +39,8 @@ export function OwnersCta() {
                 Stop juggling phone calls and paper schedules. TurfBook gives
                 you one dashboard to publish your venue, update prices and
                 opening hours, and choose when you appear in the public
-                directory. Live bookings and payouts arrive in the next phase.
+                directory. Publish hourly slots, approve booking requests and
+                keep every game organised.
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

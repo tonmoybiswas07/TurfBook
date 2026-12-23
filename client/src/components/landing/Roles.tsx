@@ -16,7 +16,7 @@ const ROLES = [
     points: [
       "Discover active turfs by sport, city and price",
       "Compare amenities, hours and hourly rates",
-      "Book open slots and pay online — coming next",
+      "Book open slots and track requests live",
     ],
     accent: "green",
   },
@@ -29,7 +29,7 @@ const ROLES = [
     points: [
       "Publish turfs with photos, sports and pricing",
       "Edit details and toggle public visibility anytime",
-      "Track bookings and payouts — coming next",
+      "Manage hourly slots and approve booking requests",
     ],
     accent: "light",
   },
@@ -42,7 +42,7 @@ const ROLES = [
     points: [
       "Review and manage every turf listing",
       "Edit any venue or hide it from the directory",
-      "Manage users, bookings and payments — coming next",
+      "Oversee slots and every booking across TurfBook",
     ],
     accent: "blue",
   },

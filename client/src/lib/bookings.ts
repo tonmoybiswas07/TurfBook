@@ -429,7 +429,7 @@ export function createDefaultSlotFilters(): SlotFiltersState {
 
 export function parseSlotFilters(params: URLSearchParams): SlotFiltersState {
   const turfParam = params.get("turfId");
-  const turfId = isValidTurfId(turfParam) ? turfParam : "";
+  const turfId = turfParam && isValidTurfId(turfParam) ? turfParam : "";
 
   const dateParam = params.get("date") ?? "";
   const date = isValidDateKey(dateParam) ? dateParam : "";
@@ -494,7 +494,9 @@ export function parseBookingFilters(
 
   const turfParam = params.get("turfId");
   const turfId =
-    options.includeTurf && isValidTurfId(turfParam) ? turfParam : "";
+    options.includeTurf && turfParam && isValidTurfId(turfParam)
+      ? turfParam
+      : "";
 
   const pageRaw = params.get("page");
   const pageNumber = pageRaw && /^\d+$/.test(pageRaw) ? Number(pageRaw) : 1;

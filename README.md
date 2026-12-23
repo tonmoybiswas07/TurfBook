@@ -4,17 +4,21 @@
 
 TurfBook is a sports turf booking platform for **players**, **turf owners** and **admins**.
 The repository currently contains **Stage 1 — Foundation**, **Stage 2 — Database Models &
-Authentication** and **Stage 3 — Turf Management & Full CRUD**:
+Authentication**, **Stage 3 — Turf Management & Full CRUD** and **Stage 4 — Slot Management
+& Booking System**:
 
 - a modular Express 5 + MongoDB API with health checks, five Mongoose models, full
-  email/password + Google authentication, and complete turf CRUD with server-side search,
-  filters, sorting and pagination;
+  email/password + Google authentication, complete turf CRUD with server-side search,
+  filters, sorting and pagination, and hourly slot management plus an owner-approved
+  booking lifecycle with overlap and double-booking protection;
 - a responsive Next.js 16 landing page, login/registration, role-protected dashboards, a
-  public turf directory with detailed venue pages, and owner/admin turf management with
-  create, edit and delete flows.
+  public turf directory with detailed venue pages, owner/admin turf management and slot
+  management, a public slot picker and booking confirmation page, player **My bookings**,
+  and owner/admin booking-request queues with approve/reject/cancel/complete actions.
 
-> Slot availability, bookings and payments are intentionally **not** part of Stage 3.
-> The models for them exist, but those features arrive in Stage 4. See [Scope](#scope).
+> Online payments are intentionally **not** part of Stage 4. Bookings are request-and-
+> approval only — players pay at the venue. The `Payment` model exists, and payment
+> integration arrives in a later stage. See [Scope](#scope).
 
 ---
 
@@ -30,7 +34,8 @@ Authentication** and **Stage 3 — Turf Management & Full CRUD**:
 | Validation         | Zod (server environment variables, request bodies, params and query strings) |
 | Tests              | `node:test` + Supertest + `mongodb-memory-server`                           |
 | Lint / types       | ESLint (flat config), `tsc --noEmit`                                        |
-| Planned (Stage 4)  | Stripe Sandbox, slot booking, payments & owner payouts                      |
+| Bookings (Stage 4) | Atomic conditional slot reservation, optional MongoDB transactions, IST date rules |
+| Planned (Stage 5)  | Stripe Sandbox, online payments & owner payouts                              |
 
 The project root (`TurfBook/`) plays the role of `turfbook/` from the brief and contains
 two independent apps: `client/` and `server/`.
@@ -109,16 +114,68 @@ two independent apps: `client/` and `server/`.
 - **Automated backend tests** for all turf CRUD, authorization, ownership, validation
   and list query behavior (31 new tests; 82 total).
 
+### Included in Stage 4 — Slot Management & Booking System
+
+- **Slot REST API**:
+  - public `GET /api/turfs/:id/slots?date=YYYY-MM-DD` (available slots for one day of an
+    active turf) and `GET /api/slots/:id` (slot details for the confirmation page);
+  - owner/admin `GET /api/slots/manage`, `GET /api/slots/manage/:id`, `POST /api/slots`,
+    `PATCH /api/slots/:id` and `DELETE /api/slots/:id` behind
+    `verifyToken → checkBlocked → authorizeRoles("owner", "admin")`.
+- **Slot rules**: hourly slots live inside the turf's opening hours; `endTime` must be
+  after `startTime`; the date must be a real `YYYY-MM-DD` calendar day and cannot be in
+  the past (IST); overlapping slots for the same turf/date are rejected with `409`, with a
+  unique `{ turf, date, startTime }` index as the final guard. Price defaults to the
+  turf's `pricePerHour`. Booked or actively-booked slots are locked from edits, and slots
+  with booking history cannot be deleted.
+- **Booking REST API**:
+  - `POST /api/bookings` (player only, strict body `{ slotId }`), `GET /api/bookings`,
+    `GET /api/bookings/:id` and `PATCH /api/bookings/:id/cancel` for the player's own
+    bookings (admins can view any booking and cancel any);
+  - owner/admin `GET /api/bookings/manage`, `GET /api/bookings/manage/:id`,
+    `PATCH /api/bookings/:id/approve`, `/reject` and `/complete`, with owners scoped to
+    their own turfs and admins covering every booking.
+- **Booking lifecycle** — `pending → approved | rejected | cancelled` and
+  `approved → completed`; terminal states reject further transitions with `409`. Rejecting
+  or cancelling releases the slot back to `available`; approving or completing keeps it
+  `booked`. Players can cancel pending/approved bookings up to the slot day (past
+  bookings return `409`).
+- **Server-authoritative totals & concurrency safety**: the client sends only `slotId`.
+  The server reads the slot, reserves it with one atomic conditional write
+  (`status: "available"` → `"booked"`) inside `runInTransaction`, then creates the
+  `Booking` with `totalAmount = slot.price`, `currency = "INR"` and `status = "pending"`.
+  Transactional deployments roll back on failure; standalone MongoDB falls back to a
+  compensating slot release. Concurrent requests for the same slot yield exactly one
+  `201` and the rest `409`.
+- **Booking list responses** include a status summary `{ total, pending, approved,
+  rejected, cancelled, completed }` alongside pagination, with URL-driven status/turf
+  filters.
+- **Slot management UI**: `/dashboard/owner/slots` and `/dashboard/admin/slots` with
+  filters (turf, date, status), pagination, a create-slot panel, inline edit, block/unblock
+  and delete confirmation; booked slots are visibly locked.
+- **Player booking UI**: slot availability picker with a date selector on `/turfs/[id]`,
+  a booking confirmation page at `/turfs/[id]/book`, `/dashboard/player/bookings` (filters
+  + cancel dialog) and `/dashboard/player/bookings/[id]` details.
+- **Owner/admin booking UI**: `/dashboard/owner/bookings` and `/dashboard/admin/bookings`
+  request queues with status filters, summary counters, pagination, approve/reject/cancel/
+  complete actions and `/dashboard/owner/bookings/[id]` or `/dashboard/admin/bookings/[id]`
+  detail pages.
+- **Demo seed** now also adds idempotent upcoming demo slots (tomorrow and the day after,
+  IST) for the active demo turfs — three available windows and one blocked window per turf
+  per day — without overwriting existing/booked slots.
+- **Automated backend tests** for slots, bookings, lifecycle rules, role/ownership
+  boundaries and concurrency (17 new tests; 99 total).
+
 ### Not included (by design)
 
-- No slot management UI, booking creation/cancellation or payment processing yet — those
-  features arrive in Stage 4 using the existing `Slot`, `Booking` and `Payment` models.
-- No Stripe or payment processing.
+- No payment gateway, Stripe checkout, refunds or owner payouts — online payments are
+  planned for a later stage. Bookings are approved by the owner and paid at the venue.
 - No password reset, email verification, refresh tokens or account settings pages.
-- No admin user-management screens yet; Stage 3 admins manage turfs only.
+- No admin user-management screens yet; Stage 4 admins manage turfs, slots and bookings.
+- No recurring slot generation or bulk slot creation UI — owners create slots one at a time.
 - No image upload/storage service; owners paste optional http(s) image URLs and broken
   or missing images fall back to a branded placeholder.
-- No mock listings in the UI. Only `npm run seed` creates demo accounts and demo turfs.
+- No mock listings in the UI. Only `npm run seed` creates demo accounts, turfs and slots.
 
 ---
 
@@ -139,23 +196,37 @@ TurfBook/
 │   │   │   │   ├── layout.tsx           # Navbar (Suspense) + Footer for public pages
 │   │   │   │   └── turfs/
 │   │   │   │       ├── page.tsx         # /turfs directory (Suspense boundary)
-│   │   │   │       └── [id]/page.tsx    # /turfs/[id] details (params resolved in Suspense)
+│   │   │   │       └── [id]/
+│   │   │   │           ├── page.tsx     # /turfs/[id] details + slot picker (Suspense)
+│   │   │   │           └── book/page.tsx # /turfs/[id]/book player booking confirmation
 │   │   │   ├── dashboard/
 │   │   │   │   ├── layout.tsx           # Session-protected shell (header + logout)
 │   │   │   │   ├── page.tsx             # Redirects to the user's role dashboard
-│   │   │   │   ├── player/page.tsx      # Player dashboard overview
+│   │   │   │   ├── player/
+│   │   │   │   │   ├── page.tsx         # Player dashboard overview
+│   │   │   │   │   └── bookings/
+│   │   │   │   │       ├── page.tsx     # My bookings (filters, cancel dialog)
+│   │   │   │   │       └── [id]/page.tsx # Booking details
 │   │   │   │   ├── owner/
 │   │   │   │   │   ├── page.tsx         # Owner dashboard overview
-│   │   │   │   │   └── turfs/
-│   │   │   │   │       ├── page.tsx     # Manage own turfs
-│   │   │   │   │       ├── new/page.tsx # Create a turf
-│   │   │   │   │       └── [id]/edit/page.tsx
+│   │   │   │   │   ├── turfs/
+│   │   │   │   │   │   ├── page.tsx     # Manage own turfs
+│   │   │   │   │   │   ├── new/page.tsx # Create a turf
+│   │   │   │   │   │   └── [id]/edit/page.tsx
+│   │   │   │   │   ├── slots/page.tsx   # Manage own turfs' slots
+│   │   │   │   │   └── bookings/
+│   │   │   │   │       ├── page.tsx     # Booking requests for own turfs
+│   │   │   │   │       └── [id]/page.tsx # Booking request details + actions
 │   │   │   │   └── admin/
 │   │   │   │       ├── page.tsx         # Admin dashboard overview
-│   │   │   │       └── turfs/
-│   │   │   │           ├── page.tsx     # Manage every turf
-│   │   │   │           ├── new/page.tsx
-│   │   │   │           └── [id]/edit/page.tsx
+│   │   │   │       ├── turfs/
+│   │   │   │       │   ├── page.tsx     # Manage every turf
+│   │   │   │       │   ├── new/page.tsx
+│   │   │   │       │   └── [id]/edit/page.tsx
+│   │   │   │       ├── slots/page.tsx   # Manage every turf's slots
+│   │   │   │       └── bookings/
+│   │   │   │           ├── page.tsx     # All bookings overview
+│   │   │   │           └── [id]/page.tsx # Any booking details + actions
 │   │   │   ├── globals.css              # Tailwind import, design tokens, motion
 │   │   │   ├── icon.svg                 # Favicon (pitch mark)
 │   │   │   ├── layout.tsx               # Root layout, fonts, metadata, AuthProvider
@@ -168,8 +239,19 @@ TurfBook/
 │   │   │   │   ├── GoogleSignInButton.tsx # Google Identity Services + disabled fallback
 │   │   │   │   ├── LoginForm.tsx        # Login form + intended-page redirect
 │   │   │   │   ├── RegisterForm.tsx     # Registration form + validation
-│   │   │   │   ├── RequireAuth.tsx      # Client-side session/role guard
+│   │   │   │   ├── RequireAuth.tsx      # Client-side session/role guard (keeps query in next)
 │   │   │   │   └── formErrors.ts        # Maps API errors to field/form messages
+│   │   │   ├── bookings/
+│   │   │   │   ├── BookingConfirm.tsx   # Booking confirmation page (server-priced summary)
+│   │   │   │   ├── BookingDetailsPage.tsx # Shared player/owner/admin details + actions
+│   │   │   │   ├── BookingManager.tsx   # Owner requests / admin all-bookings list
+│   │   │   │   ├── BookingStates.tsx    # Booking/slot skeletons and empty/error states
+│   │   │   │   ├── BookingStatusBadge.tsx # Status pills with literal Tailwind classes
+│   │   │   │   ├── MyBookings.tsx       # Player bookings list + cancel dialog
+│   │   │   │   └── TurfSlots.tsx        # Public date picker + available slot grid
+│   │   │   ├── slots/
+│   │   │   │   ├── SlotForm.tsx         # Create slot form + inline SlotEditForm
+│   │   │   │   └── SlotManager.tsx      # Owner/admin slot dashboard (create/edit/block/delete)
 │   │   │   ├── dashboard/
 │   │   │   │   ├── DashboardShell.tsx   # Protected header, section nav, user badge, logout
 │   │   │   │   └── RoleDashboard.tsx    # API-hydrated role overview + stage CTAs
@@ -182,7 +264,7 @@ TurfBook/
 │   │   │   │   ├── Pagination.tsx       # Page links + result summary
 │   │   │   │   ├── TurfBrowse.tsx       # Public directory (URL-driven state)
 │   │   │   │   ├── TurfCard.tsx         # Public directory card
-│   │   │   │   ├── TurfDetails.tsx      # Public details page (gallery, info, 404)
+│   │   │   │   ├── TurfDetails.tsx      # Public details page (gallery, info, slots, 404)
 │   │   │   │   ├── TurfFilters.tsx      # Search / city / sport / price / sort / status
 │   │   │   │   ├── TurfForm.tsx         # Five-section create/edit form
 │   │   │   │   ├── TurfFormPage.tsx     # Create directly; edit loader with 403/404 states
@@ -190,7 +272,7 @@ TurfBook/
 │   │   │   │   ├── TurfManager.tsx      # Owner/admin management list + delete dialog
 │   │   │   │   └── TurfStates.tsx       # Skeletons, empty states and error states
 │   │   │   └── ui/
-│   │   │       ├── ConfirmDialog.tsx    # Accessible confirm dialog for deletions
+│   │   │       ├── ConfirmDialog.tsx    # Accessible confirm dialog (delete/cancel/booking actions)
 │   │   │       ├── Fields.tsx           # SelectField and TextareaField primitives
 │   │   │       ├── Icons.tsx            # Inline SVG icon set
 │   │   │       ├── Logo.tsx             # TurfBook brand mark
@@ -198,6 +280,7 @@ TurfBook/
 │   │   ├── lib/
 │   │   │   ├── api.ts                   # fetch wrapper, CSRF header, typed ApiError
 │   │   │   ├── auth.ts                  # Role labels, safe redirect helpers
+│   │   │   ├── bookings.ts              # Slot/booking types, IST date helpers, filters, API calls
 │   │   │   ├── turfForm.ts              # Form values, validation, payload, error mapping
 │   │   │   ├── turfs.ts                 # Turf types, limits, formatters, URL + API helpers
 │   │   │   └── ui.ts                    # Shared button class constants
@@ -216,13 +299,17 @@ TurfBook/
 │   │   ├── __tests__/                   # node:test suites (compiled to dist/__tests__)
 │   │   │   ├── helpers.ts               # In-memory Mongo app boot + CSRF helpers
 │   │   │   ├── turfTestUtils.ts         # Turf user factories and valid body factory
+│   │   │   ├── bookingTestUtils.ts      # Slot/booking factories and future-date helpers
 │   │   │   ├── auth.test.ts             # CSRF, registration, login, me, logout, Google 503
 │   │   │   ├── auth.google.test.ts      # Google flow with mocked token verification
 │   │   │   ├── auth.guards.test.ts      # Role/status guards, blocked users, role changes
 │   │   │   ├── auth.rateLimit.test.ts   # Shared 429 rate limit on credential endpoints
 │   │   │   ├── models.test.ts           # Schema validation, defaults, indexes, secrets
 │   │   │   ├── turfs.test.ts            # Turf CRUD, ownership, role/CSRF/id validation
-│   │   │   └── turfs.query.test.ts      # Search, filters, sort, pagination, scope
+│   │   │   ├── turfs.query.test.ts      # Search, filters, sort, pagination, scope
+│   │   │   ├── slots.test.ts            # Slot CRUD, overlaps, hours, public listing, locks
+│   │   │   ├── bookings.test.ts         # Booking creation, lifecycle, ownership, filters
+│   │   │   └── bookings.concurrency.test.ts # Parallel book/approve/reject race tests
 │   │   ├── config/
 │   │   │   ├── database.ts              # Mongoose connect/disconnect + status helper
 │   │   │   ├── env.ts                   # dotenv + Zod validation of environment
@@ -258,24 +345,38 @@ TurfBook/
 │   │   │   │   ├── turf.routes.ts       # Route order, auth chain, validation wiring
 │   │   │   │   ├── turf.service.ts      # Ownership checks, filters, sort, pagination, CRUD
 │   │   │   │   └── turf.validation.ts   # Zod body, params and query schemas + limits
+│   │   │   ├── slots/
+│   │   │   │   ├── slot.controller.ts   # Public + management slot handlers
+│   │   │   │   ├── slot.routes.ts       # /api/slots routes (static /manage before /:id)
+│   │   │   │   ├── slot.service.ts      # Hours, overlap, past-date, locking, CRUD
+│   │   │   │   └── slot.validation.ts   # Strict Zod slot body/params/query schemas
+│   │   │   ├── bookings/
+│   │   │   │   ├── booking.controller.ts # Player + management booking handlers
+│   │   │   │   ├── booking.routes.ts    # /api/bookings routes + role middleware chains
+│   │   │   │   ├── booking.service.ts   # Atomic reservation, lifecycle, scope, summaries
+│   │   │   │   └── booking.validation.ts # Strict `{ slotId }`, list query, id schemas
 │   │   │   └── health/
 │   │   │       ├── health.controller.ts
 │   │   │       ├── health.routes.ts
 │   │   │       └── health.service.ts
 │   │   ├── routes/
-│   │   │   └── index.ts                 # Mounts health, auth, dashboard and turfs under /api
+│   │   │   └── index.ts                 # Mounts health, auth, dashboard, turfs, slots, bookings
 │   │   ├── scripts/
-│   │   │   └── seed.ts                  # Demo users + four demo turfs (idempotent)
+│   │   │   └── seed.ts                  # Demo users + turfs + upcoming demo slots (idempotent)
 │   │   ├── types/
 │   │   │   └── express.d.ts             # Adds `req.user` to Express Request
 │   │   ├── utils/
 │   │   │   ├── AppError.ts              # Error class with status code + field errors
+│   │   │   ├── bookingTime.ts           # YYYY-MM-DD parsing, IST "today"/past checks
 │   │   │   ├── cookies.ts               # Auth/CSRF cookie options and helpers
 │   │   │   ├── duration.ts              # "7d" / "12h" → milliseconds
 │   │   │   ├── jwt.ts                   # Sign/verify auth tokens
 │   │   │   ├── password.ts              # bcrypt hash/compare
+│   │   │   ├── publicBooking.ts         # Safe booking shape (player, turf, slot)
+│   │   │   ├── publicSlot.ts            # Safe slot shape + turf { id, name }
 │   │   │   ├── publicTurf.ts            # Safe turf + owner shape sent to clients
-│   │   │   └── publicUser.ts            # Safe user shape sent to clients
+│   │   │   ├── publicUser.ts            # Safe user shape sent to clients
+│   │   │   └── transaction.ts           # runInTransaction with standalone fallback
 │   │   ├── app.ts                       # Express app (CORS, parsers, CSRF, routes)
 │   │   └── server.ts                    # Startup, DB connect, graceful shutdown
 │   ├── .env.example                     # Safe template for environment variables
@@ -318,7 +419,7 @@ Run the two apps in **two separate terminals**, from the project root (`TurfBook
 cd server
 cp .env.example .env     # skip if server/.env already exists
 npm install
-npm run seed             # optional: creates demo users + demo turfs
+npm run seed             # optional: creates demo users + demo turfs + upcoming demo slots
 npm run dev
 ```
 
@@ -378,6 +479,23 @@ The same seed run also creates **four demo turfs** owned by `owner@turfbook.dev`
 The hidden turf is visible only in the owner/admin management pages — the public directory
 shows the three active turfs.
 
+### Demo slots
+
+The seed also adds **upcoming demo slots** for the three active demo turfs on **tomorrow**
+and **the day after** (calculated in IST from the day you run the seed):
+
+| Window        | Status      | Notes                                  |
+| ------------- | ----------- | -------------------------------------- |
+| `07:00–08:00` | `available` | Bookable by players                    |
+| `08:00–09:00` | `available` | Bookable by players                    |
+| `09:00–10:00` | `available` | Bookable by players                    |
+| `10:00–11:00` | `blocked`   | Visible in management as blocked       |
+
+That is 4 windows × 3 turfs × 2 days = 24 seeded slots, inserted with
+`$setOnInsert` keyed by `{ turf, date, startTime }`, so re-running the seed **never
+overwrites** an existing slot (including booked ones). Re-run `npm run seed` on a later day
+to add fresh upcoming slots for that day.
+
 The seed script is **idempotent**: re-running it updates the three demo users and four demo
 turfs in place without creating duplicates. Set `SEED_DEMO_PASSWORD` to choose a different
 password when running the seed. These credentials are for local development only — do not
@@ -385,16 +503,18 @@ use the default password in production.
 
 ### URLs
 
-| Service                         | URL                                                         |
-| ------------------------------- | ----------------------------------------------------------- |
-| Landing page                    | http://localhost:3000                                       |
-| Turf directory                  | http://localhost:3000/turfs                                 |
-| Turf details                    | http://localhost:3000/turfs/&lt;turf id&gt;                 |
-| Login / registration            | http://localhost:3000/login, `/register`                    |
-| Role dashboards                 | http://localhost:3000/dashboard/player, `/owner`, `/admin`  |
-| Owner turf management           | http://localhost:3000/dashboard/owner/turfs                 |
-| Admin turf management           | http://localhost:3000/dashboard/admin/turfs                 |
-| API health check                | http://localhost:5001/api/health                            |
+| Service                         | URL                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| Landing page                    | http://localhost:3000                                                        |
+| Turf directory                  | http://localhost:3000/turfs                                                  |
+| Turf details + slot picker      | http://localhost:3000/turfs/&lt;turf id&gt;                                  |
+| Booking confirmation            | http://localhost:3000/turfs/&lt;turf id&gt;/book?slotId=&lt;slot id&gt;      |
+| Login / registration            | http://localhost:3000/login, `/register`                                     |
+| Role dashboards                 | http://localhost:3000/dashboard/player, `/owner`, `/admin`                   |
+| Player bookings                 | http://localhost:3000/dashboard/player/bookings                              |
+| Owner turf / slot / bookings    | `/dashboard/owner/turfs`, `/dashboard/owner/slots`, `/dashboard/owner/bookings` |
+| Admin turf / slot / bookings    | `/dashboard/admin/turfs`, `/dashboard/admin/slots`, `/dashboard/admin/bookings` |
+| API health check                | http://localhost:5001/api/health                                             |
 
 > **Why port 5001?** On macOS, port 5000 is commonly taken by the AirPlay Receiver.
 > 5001 avoids that conflict; change `PORT` in `server/.env` if you prefer another port.
@@ -500,8 +620,8 @@ What the API does after verifying a Google token:
 | `npm run start`     | Run the compiled server (`node dist/server.js`)                              |
 | `npm run lint`      | Run ESLint                                                                   |
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`)                                |
-| `npm run seed`      | Create/update the demo player, owner and admin accounts plus four demo turfs |
-| `npm test`          | Build, then run all 82 backend tests against an in-memory MongoDB            |
+| `npm run seed`      | Create/update the demo accounts, four demo turfs and upcoming demo slots     |
+| `npm test`          | Build, then run all 99 backend tests against an in-memory MongoDB            |
 
 `npm test` downloads a MongoDB binary for `mongodb-memory-server` the first time it runs
 (cached under `~/.cache/mongodb-binaries`); no local MongoDB is required for tests.
@@ -687,11 +807,11 @@ requires a valid session, an active account and **that exact role**; any other r
   "data": {
     "role": "owner",
     "title": "Owner dashboard",
-    "message": "Create and manage your venues from one place. Slot availability, bookings and payouts arrive in the next phase.",
+    "message": "Create and manage your venues, publish hourly slots and review booking requests from one place. Online payments and payouts arrive in a later phase.",
     "upcoming": [
       "Add and publish your turfs",
-      "Update pricing, hours and amenities",
-      "Hide a listing from the public directory"
+      "Create, edit, block or remove hourly slots",
+      "Approve, reject or complete player booking requests"
     ],
     "user": { "id": "…", "name": "Demo Owner", "email": "owner@turfbook.dev", "role": "owner", "status": "active", "avatarUrl": null, "createdAt": "…" }
   }
@@ -900,17 +1020,455 @@ admins may delete any turf.
 Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
 wrong role or another owner's turf, `404` unknown id.
 
+### Slot endpoints
+
+Slots use the **safe slot shape** (`toPublicSlot`):
+
+```json
+{
+  "id": "6b2c0f1e9a1b2c3d4e5f6a7b",
+  "turf": { "id": "6b2b81e5a66fd503a688d63b", "name": "Greenfield Football Arena" },
+  "date": "2026-12-24",
+  "startTime": "07:00",
+  "endTime": "08:00",
+  "price": 1200,
+  "status": "available",
+  "createdAt": "2026-12-23T08:20:00.000Z",
+  "updatedAt": "2026-12-23T08:20:00.000Z"
+}
+```
+
+- `date` is always a `YYYY-MM-DD` calendar key (stored internally as midnight UTC so one
+  day is one exact value in MongoDB). All "today"/"past" checks are done in **IST
+  (UTC+05:30)**.
+- `status` is `available`, `booked` or `blocked`. `booked` is managed by the booking
+  lifecycle; owners/admins may only set `available` or `blocked` manually.
+- `price` is in INR. When a slot is created without `price`, the server copies the turf's
+  `pricePerHour`.
+- List responses wrap results as
+  `data: { slots: Slot[], pagination: { page, limit, total, totalPages, hasNextPage, hasPrevPage } }`
+  (the public `GET /api/turfs/:id/slots` response is `data: { slots: Slot[] }` — no
+  pagination).
+- Single-slot responses are `data: { slot: Slot }`; delete returns `data: null`.
+
+#### Access rules
+
+| Endpoint                              | Access                                       | Scope / notes                                                        |
+| ------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
+| `GET /api/turfs/:id/slots?date=…`     | Public                                       | Active turf only; `available` slots for that date; `?date=` required |
+| `GET /api/slots/:id`                  | Public                                       | Any slot whose turf is active; hidden/removed turf slots return `404` |
+| `GET /api/slots/manage`               | `owner` or `admin`                           | Owners: slots of own turfs. Admins: every slot                       |
+| `GET /api/slots/manage/:id`           | `owner` or `admin`                           | Own-turf slot, or any slot for an admin                              |
+| `POST /api/slots`                     | `owner` or `admin` (+ CSRF)                  | Turf ownership verified in the service; `turfId` required            |
+| `PATCH /api/slots/:id`                | `owner` or `admin` (+ CSRF)                  | Blocked from changing booked / actively-booked slots (`409`)         |
+| `DELETE /api/slots/:id`               | `owner` or `admin` (+ CSRF)                  | Refused (`409`) if the slot is booked or has any booking history     |
+
+Management routes run `verifyToken → checkBlocked → authorizeRoles("owner", "admin")`.
+Guests get `401`; players, blocked accounts and owners targeting another owner's turf get
+`403` (`"You do not have permission to manage slots for this turf."`). `slot.routes.ts`
+registers `/manage` and `/manage/:id` before `/:id`, and the public turf-slot route is
+registered last in `turf.routes.ts` so `:id` never swallows `/manage`.
+
+#### Management list query parameters
+
+Used by `GET /api/slots/manage`. Query schema is strict; unknown or repeated parameters
+return `400`. Empty values fall back to defaults/omitted.
+
+| Parameter | Rules                                                              | Default |
+| --------- | ------------------------------------------------------------------ | ------- |
+| `turfId`  | 24-hex ObjectId of a turf the caller can manage                    | —       |
+| `date`    | `YYYY-MM-DD` real calendar date                                    | —       |
+| `status`  | `all`, `available`, `booked`, `blocked`                            | `all`   |
+| `page`    | Whole number, `1`–`100000`                                         | `1`     |
+| `limit`   | Whole number, `1`–`100`                                            | `50`    |
+
+Results are sorted by `date` ascending, then `startTime` ascending. Passing a `turfId`
+that does not exist returns `404`; passing another owner's turf id returns `403`.
+
+#### `GET /api/turfs/:id/slots`
+
+Public availability lookup. Requires `?date=YYYY-MM-DD` (strict query; unknown parameters
+return `400`).
+
+- Active turf + valid upcoming date → `200` with `available` slots only, sorted by
+  `startTime`.
+- A valid **past** date simply returns `200` with `"slots": []` (nothing is bookable).
+- Unknown id, malformed id or an inactive/hidden turf returns `404` / `400` without
+  revealing anything about hidden venues.
+
+**`200 OK`** — `{ "success": true, "message": "Available slots fetched successfully", "data": { "slots": [ … ] } }`
+
+Other responses: `400` invalid turf id or missing/invalid `date`.
+
+#### `GET /api/slots/:id`
+
+Returns one slot of an active turf (used by the booking confirmation page to show a
+server-priced summary). The slot's `status` is included; only `available` slots can
+actually be booked.
+
+**`200 OK`** — `{ "success": true, "message": "Slot fetched successfully", "data": { "slot": { … } } }`
+
+Other responses: `400` invalid slot id, `404` unknown slot or a slot belonging to a hidden
+turf.
+
+#### `GET /api/slots/manage`
+
+Owner/admin listing with optional `turfId`, `date`, `status`, `page` and `limit` filters
+above. Owners are always scoped to slots belonging to turfs they own unless an explicit
+owned `turfId` is given; admins see every slot.
+
+**`200 OK`** — `{ "success": true, "message": "Slots fetched successfully", "data": { "slots": [ … ], "pagination": { … } } }`
+
+Other responses: `400` invalid query, `401` not logged in, `403` blocked account, wrong
+role or another owner's turf, `404` unknown `turfId`.
+
+#### `GET /api/slots/manage/:id`
+
+Reads one slot for editing, including hidden turfs. Owners may read only slots of their
+own turfs; admins may read any slot.
+
+**`200 OK`** — `{ "success": true, "message": "Slot fetched successfully", "data": { "slot": { … } } }`
+
+Other responses: `400` invalid slot id, `401` not logged in, `403` blocked account, wrong
+role or another owner's turf, `404` unknown slot.
+
+#### `POST /api/slots`
+
+Creates an hourly slot for a turf. CSRF-protected. The body is a **strict object** —
+unknown keys are rejected with `400`. The turf must exist and be owned by the caller (or
+the caller is an admin).
+
+```json
+{
+  "turfId": "6b2b81e5a66fd503a688d63b",
+  "date": "2026-12-24",
+  "startTime": "07:00",
+  "endTime": "08:00",
+  "price": 1200,
+  "status": "available"
+}
+```
+
+| Field       | Required | Rules                                                                                      |
+| ----------- | -------- | ------------------------------------------------------------------------------------------ |
+| `turfId`    | Yes      | 24-hex ObjectId of an existing turf                                                         |
+| `date`      | Yes      | `YYYY-MM-DD`, real calendar date, not in the past (IST)                                     |
+| `startTime` | Yes      | `HH:mm` 24-hour time                                                                        |
+| `endTime`   | Yes      | `HH:mm` 24-hour time, must be after `startTime`                                             |
+| `price`     | No       | Number `0`–`1,000,000`; defaults to the turf's `pricePerHour` when omitted                  |
+| `status`    | No       | `available` or `blocked` (default `available`); `booked` is rejected                        |
+
+Slot rules enforced on create:
+
+- the whole slot must fit inside the turf's `openTime`–`closeTime`
+  (`400` with field `startTime` otherwise);
+- the date cannot be in the past (`400` with field `date`);
+- the time range cannot **overlap** an existing slot on the same turf/date (`409` with
+  field `startTime`, message naming the conflicting window). Adjacent slots such as
+  `07:00–08:00` and `08:00–09:00` are allowed;
+- the unique `{ turf, date, startTime }` index rejects duplicate start times (`409`).
+
+**`201 Created`** — `{ "success": true, "message": "Slot created successfully", "data": { "slot": { … } } }`
+
+Other responses: `400` validation errors / unknown keys / past date / outside opening
+hours, `401` not logged in, `403` bad CSRF, blocked account, wrong role or another owner's
+turf, `404` unknown turf, `409` overlapping slot or duplicate start time.
+
+#### `PATCH /api/slots/:id`
+
+Partially updates a slot. CSRF-protected. The body is a strict object containing a
+non-empty subset of `date`, `startTime`, `endTime`, `price`, `status` (same rules as
+create; an empty body is `400`).
+
+- A slot with `status: "booked"` or an active booking (`pending`/`approved`) is locked:
+  any edit returns `409` (`"This slot is booked and can't be changed. Manage the booking
+  instead."`).
+- The slot's date cannot be moved into the past (`400`); an already-past slot may still be
+  blocked or repriced.
+- If only one of `startTime`/`endTime` is sent, the combined range must still be valid and
+  inside the turf's opening hours.
+- When timing or date changes, overlap is re-checked against every other slot of the same
+  turf/day (the slot itself is excluded); conflicts return `409`.
+
+**`200 OK`** — `{ "success": true, "message": "Slot updated successfully", "data": { "slot": { … } } }`
+
+Other responses: `400` invalid id/body/past date/outside hours, `401` not logged in, `403`
+bad CSRF, blocked account, wrong role or another owner's turf, `404` unknown slot, `409`
+booked slot, overlapping slot or duplicate start time.
+
+#### `DELETE /api/slots/:id`
+
+Permanently deletes an unbooked slot. CSRF-protected. Owners may delete only slots of
+their own turfs; admins may delete any slot.
+
+- If the slot has **any** booking (pending, approved, rejected, cancelled or completed),
+  deletion is refused with `409` so booking history stays intact — block the slot instead.
+- A slot marked `booked` is refused with `409` as well.
+
+**`200 OK`** — `{ "success": true, "message": "Slot deleted successfully", "data": null }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
+wrong role or another owner's turf, `404` unknown slot, `409` slot is booked or has
+booking history.
+
+### Booking endpoints
+
+Bookings use the **safe booking shape** (`toPublicBooking`), which includes only the
+fields the UI needs — never internal document fields:
+
+```json
+{
+  "id": "6b2c1a2b3c4d5e6f7a8b9c0d",
+  "status": "pending",
+  "totalAmount": 1200,
+  "currency": "INR",
+  "cancelledAt": null,
+  "user": { "id": "6759…", "name": "Demo Player", "email": "player@turfbook.dev" },
+  "turf": {
+    "id": "6b2b81e5a66fd503a688d63b",
+    "name": "Greenfield Football Arena",
+    "address": {
+      "line": "Survey 42, Baner Road",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "pincode": "411045"
+    },
+    "images": ["https://images.unsplash.com/…"],
+    "owner": { "id": "6759…", "name": "Demo Owner" }
+  },
+  "slot": {
+    "id": "6b2c0f1e9a1b2c3d4e5f6a7b",
+    "date": "2026-12-24",
+    "startTime": "07:00",
+    "endTime": "08:00",
+    "price": 1200,
+    "status": "booked"
+  },
+  "createdAt": "2026-12-23T09:00:00.000Z",
+  "updatedAt": "2026-12-23T09:00:00.000Z"
+}
+```
+
+- `totalAmount` and `currency` are always calculated on the server: the amount is the
+  slot's `price` at the moment of reservation and the currency is fixed to `"INR"`.
+- `status` is one of `pending`, `approved`, `rejected`, `cancelled`, `completed`.
+- List responses wrap results as
+  `data: { bookings: Booking[], pagination: { page, limit, total, totalPages, hasNextPage, hasPrevPage }, summary: { total, pending, approved, rejected, cancelled, completed } }`.
+  `summary` counts every booking in the caller's scope (turf scope when `turfId` is
+  supplied), independent of the `status` filter, and powers the overview cards.
+- Single-booking responses are `data: { booking: Booking }`.
+
+#### Access rules
+
+| Endpoint                            | Access                              | Scope / notes                                                        |
+| ----------------------------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| `POST /api/bookings`                | `player` only (+ CSRF)              | Any signed-in user may read lists below, but only players book       |
+| `GET /api/bookings`                 | Signed-in user (`verifyToken`)      | The caller's own bookings (`user = req.user.id`)                     |
+| `GET /api/bookings/:id`             | Booking's player or `admin`         | Owners must use `/api/bookings/manage/:id` for their turfs           |
+| `PATCH /api/bookings/:id/cancel`    | Booking's player or `admin` (+ CSRF)| Pending/approved bookings before the slot day; releases the slot     |
+| `GET /api/bookings/manage`          | `owner` or `admin`                  | Owners: bookings for own turfs. Admins: every booking                |
+| `GET /api/bookings/manage/:id`      | `owner` or `admin`                  | Own-turf booking, or any booking for an admin                        |
+| `PATCH /api/bookings/:id/approve`   | `owner` or `admin` (+ CSRF)         | `pending → approved`; slot stays `booked`                            |
+| `PATCH /api/bookings/:id/reject`    | `owner` or `admin` (+ CSRF)         | `pending → rejected`; slot is released to `available`                |
+| `PATCH /api/bookings/:id/complete`  | `owner` or `admin` (+ CSRF)         | `approved → completed`; slot stays `booked`                          |
+
+Player-authenticated routes run `verifyToken → checkBlocked`; management routes add
+`authorizeRoles("owner", "admin")`. Players get `403` on management routes; owners
+targeting another owner's turf or booking get `403` (`"You do not have permission to
+manage this booking."`). `booking.routes.ts` registers `/manage` and `/manage/:id`
+before `/:id`, so `manage` is never treated as a booking id. Roles and account status are
+read fresh from MongoDB on every request.
+
+#### Booking list query parameters
+
+Used by `GET /api/bookings` and `GET /api/bookings/manage`. Query schemas are strict;
+unknown or repeated parameters return `400`. Empty values fall back to defaults/omitted.
+
+| Parameter | Rules                                                                 | Default |
+| --------- | --------------------------------------------------------------------- | ------- |
+| `status`  | `all`, `pending`, `approved`, `rejected`, `cancelled`, `completed`    | `all`   |
+| `page`    | Whole number, `1`–`100000`                                            | `1`     |
+| `limit`   | Whole number, `1`–`50`                                                | `10`    |
+| `turfId`  | **Management list only**: ObjectId of a turf the caller can manage    | —       |
+
+Booking lists are sorted newest first (`createdAt` descending, then `_id`). On the
+management list, an unknown `turfId` returns `404`, and an owner passing another owner's
+turf id returns `403`.
+
+#### `POST /api/bookings`
+
+Books an available slot for the logged-in **player**. CSRF-protected. The body is a
+**strict object with only `slotId`** — any attempt to send `price`, `totalAmount`,
+`userId`, `ownerId`, `status`, `currency` or other keys is rejected with `400`.
+
+```json
+{ "slotId": "6b2c0f1e9a1b2c3d4e5f6a7b" }
+```
+
+Server-side flow:
+
+1. Load the slot and its turf; the turf must be active and the slot date must not be in
+   the past (IST).
+2. Reserve the slot with **one atomic conditional update** matching the slot's `_id`,
+   `turf`, `date`, `startTime`, `endTime`, `price` and `status: "available"`, setting
+   `status: "booked"`. If the write does not match (already booked, blocked, or changed by
+   the owner in the meantime), return `409`.
+3. Create the booking with `user = req.user.id`, `turf`, `slot`, `status: "pending"`,
+   `totalAmount = reserved.price` and `currency = "INR"`.
+4. Steps 2–3 run inside `runInTransaction`. On a replica-set/sharded MongoDB a failure in
+   step 3 rolls the reservation back; on standalone MongoDB (no transactions) the service
+   compensates by restoring the slot to `available` before rethrowing.
+
+Because the conditional write is atomic, simultaneous requests for the same slot can
+never both succeed: **exactly one returns `201` and all others receive `409`**.
+
+**`201 Created`** — `{ "success": true, "message": "Booking created successfully", "data": { "booking": { … } } }`
+
+Other responses:
+
+- `400` validation errors / unknown keys / malformed `slotId` / slot date is in the past;
+- `401` not logged in;
+- `403` bad CSRF, blocked account or not a player (`"Only player accounts can book slots."`);
+- `404` unknown slot (or its turf no longer exists);
+- `409` slot no longer available, slot already booked/blocked, turf inactive
+  (`"This turf is not currently accepting bookings."`), or losing a concurrent race
+  (`"This slot is no longer available. Please pick another slot."`).
+
+#### `GET /api/bookings`
+
+Returns the signed-in user's own bookings (`user = req.user.id`) with status filter,
+pagination and a status summary scoped to that user.
+
+**`200 OK`** — `{ "success": true, "message": "Bookings fetched successfully", "data": { "bookings": [ … ], "pagination": { … }, "summary": { … } } }`
+
+Other responses: `400` invalid query, `401` not logged in, `403` blocked account.
+
+#### `GET /api/bookings/:id`
+
+Returns one booking for the player who made it, or for an admin. Owners read bookings for
+their turfs through `GET /api/bookings/manage/:id`.
+
+**`200 OK`** — `{ "success": true, "message": "Booking fetched successfully", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid booking id, `401` not logged in, `403` another player's
+booking (`"You do not have permission to view this booking."`) or blocked account, `404`
+unknown booking.
+
+#### `PATCH /api/bookings/:id/cancel`
+
+Cancels a `pending` or `approved` booking. CSRF-protected, no request body. The booking's
+player can cancel their own booking; an admin can cancel any booking (`"You can only
+cancel your own bookings."` otherwise).
+
+- The slot date must not be in the past (IST): past bookings return `409` (`"Past bookings
+  cannot be cancelled. Please contact the turf owner."`).
+- Bookings already `rejected`, `cancelled` or `completed` return `409`.
+- Inside `runInTransaction`, the booking is conditionally moved to `cancelled` with
+  `cancelledAt = now` (only if still `pending`/`approved`) and the slot is restored to
+  `available`, so another player can book it. A lost race returns `409`.
+
+**`200 OK`** — `{ "success": true, "message": "Booking cancelled successfully", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid booking id, `401` not logged in, `403` not the booking's
+player/admin, blocked account or bad CSRF, `404` unknown booking, `409` booking not
+cancellable / past booking / concurrent state change.
+
+#### `GET /api/bookings/manage`
+
+Owner/admin listing with optional `status`, `turfId`, `page` and `limit` filters.
+Owners see only bookings whose turf they own (and must own `turfId` if supplied); admins
+see every booking. The summary covers the caller's full scope (or the selected turf), not
+just the current page or status filter.
+
+**`200 OK`** — `{ "success": true, "message": "Bookings fetched successfully", "data": { "bookings": [ … ], "pagination": { … }, "summary": { … } } }`
+
+Other responses: `400` invalid query, `401` not logged in, `403` blocked account, wrong
+role or another owner's turf, `404` unknown `turfId`.
+
+#### `GET /api/bookings/manage/:id`
+
+Reads one booking for the owner of its turf or an admin.
+
+**`200 OK`** — `{ "success": true, "message": "Booking fetched successfully", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid booking id, `401` not logged in, `403` blocked account,
+wrong role or another owner's booking, `404` unknown booking.
+
+#### `PATCH /api/bookings/:id/approve`
+
+Moves a `pending` booking to `approved`. CSRF-protected, no request body. The slot stays
+`booked`. Only the turf's owner or an admin may approve.
+
+**`200 OK`** — `{ "success": true, "message": "Booking approved successfully", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
+wrong role or another owner's booking, `404` unknown booking, `409`
+`"Only pending bookings can be approved."` (already approved/rejected/cancelled/completed
+or a lost concurrent race).
+
+#### `PATCH /api/bookings/:id/reject`
+
+Moves a `pending` booking to `rejected` and releases the slot back to `available`, inside
+`runInTransaction` (with a standalone fallback). CSRF-protected, no request body. Only the
+turf's owner or an admin may reject.
+
+**`200 OK`** — `{ "success": true, "message": "Booking rejected successfully", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
+wrong role or another owner's booking, `404` unknown booking, `409`
+`"Only pending bookings can be rejected."`
+
+#### `PATCH /api/bookings/:id/complete`
+
+Moves an `approved` booking to `completed`. CSRF-protected, no request body. The slot
+remains `booked` to preserve the venue's history. Only the turf's owner or an admin may
+complete.
+
+**`200 OK`** — `{ "success": true, "message": "Booking marked as completed", "data": { "booking": { … } } }`
+
+Other responses: `400` invalid id, `401` not logged in, `403` bad CSRF, blocked account,
+wrong role or another owner's booking, `404` unknown booking, `409`
+`"Only approved bookings can be marked as completed."`
+
+#### Booking lifecycle
+
+```text
+                 approve (owner/admin)        complete (owner/admin)
+   pending ─────────────────────────────► approved ─────────────────────► completed
+      │                                       │
+      │ reject (owner/admin)                  │ cancel (player/admin, before slot day)
+      ▼                                       ▼
+   rejected                               cancelled
+   (slot released)                        (slot released)
+      ▲
+      └── cancel (player/admin, before slot day) also allowed from pending
+```
+
+| From       | Action   | Who                       | To          | Slot after action |
+| ---------- | -------- | ------------------------- | ----------- | ----------------- |
+| —          | book     | `player`                  | `pending`   | `booked`          |
+| `pending`  | approve  | turf's `owner` or `admin` | `approved`  | `booked`          |
+| `pending`  | reject   | turf's `owner` or `admin` | `rejected`  | `available`       |
+| `pending`  | cancel   | booking's player or admin | `cancelled` | `available`       |
+| `approved` | cancel   | booking's player or admin | `cancelled` | `available`       |
+| `approved` | complete | turf's `owner` or `admin` | `completed` | `booked`          |
+
+`rejected`, `cancelled` and `completed` are terminal: any further action returns `409`.
+Cancelling is only allowed before the slot's calendar day (IST); past bookings cannot be
+cancelled. All transitions use conditional `findOneAndUpdate` filters, so a concurrent
+second action on the same booking fails cleanly with `409`.
+
 ### Status codes at a glance
 
 | Status | When                                                                                     |
 | ------ | ---------------------------------------------------------------------------------------- |
-| `200`  | Successful read, update, delete, login, logout, Google sign-in or dashboard              |
-| `201`  | Registration created a user, or a turf was created                                       |
-| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id or query parameter    |
+| `200`  | Successful read, update, delete, login, logout, Google sign-in, dashboard, slot/booking action or cancel |
+| `201`  | Registration created a user, or a turf, slot or booking was created                      |
+| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id/query, slot outside opening hours, past slot/booking date |
 | `401`  | Not logged in, invalid/tampered/expired token, wrong credentials, invalid Google token   |
-| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf not owned by caller   |
-| `404`  | Unknown route, unknown turf, or a hidden turf requested through a public turf endpoint   |
-| `409`  | Duplicate email (or other unique value)                                                   |
+| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf/slot/booking not owned by caller |
+| `404`  | Unknown route or resource, hidden turf through a public endpoint, hidden turf's slot, unknown slot/booking/turf id |
+| `409`  | Duplicate email, overlapping slot or duplicate start time, slot/booked lock, slot deletion with bookings, slot unavailable/double booking, or invalid booking transition |
 | `429`  | Too many authentication attempts (shared limit across `register`, `login`, `google`)     |
 | `500`  | Unexpected error (generic message in production; details logged server-side)              |
 | `503`  | Health check database disconnected, or Google sign-in not configured on the server        |
@@ -988,12 +1546,14 @@ time), `{ turf: 1, date: 1, status: 1 }`.
 | `user`        | ObjectId ref `User`, required                                                  |
 | `turf`        | ObjectId ref `Turf`, required                                                  |
 | `slot`        | ObjectId ref `Slot`, required                                                  |
-| `status`      | `"pending" \| "confirmed" \| "cancelled" \| "completed"`, default `"pending"`  |
-| `totalAmount` | Number, required, minimum 0                                                    |
-| `currency`    | 3-letter uppercase ISO code, default `"USD"` (lowercase input is uppercased)   |
-| `cancelledAt` | Date, default `null`                                                           |
+| `status`      | `"pending" \| "approved" \| "rejected" \| "cancelled" \| "completed"`, default `"pending"` |
+| `totalAmount` | Number, required, minimum 0; set by the booking service from the slot's price  |
+| `currency`    | 3-letter uppercase ISO code, default `"INR"` (lowercase input is uppercased)   |
+| `cancelledAt` | Date, default `null`; set when a booking is cancelled                          |
 
 Indexes: `{ user: 1, createdAt: -1 }`, `{ turf: 1, createdAt: -1 }`, `{ slot: 1, status: 1 }`.
+`ACTIVE_BOOKING_STATUSES` (`pending`, `approved`) are the statuses that still hold a slot.
+The booking service always writes `currency: "INR"` and `totalAmount = reservedSlot.price`.
 
 ### `Payment`
 
@@ -1011,19 +1571,24 @@ Indexes: `{ user: 1, createdAt: -1 }`, `{ turf: 1, createdAt: -1 }`, `{ slot: 1,
 Indexes: `{ providerPaymentId: 1 }` unique + sparse, `{ booking: 1 }`,
 `{ user: 1, createdAt: -1 }`.
 
-`User` and `Turf` are exposed through the API (auth/dashboard and turf endpoints).
-`Slot`, `Booking` and `Payment` are defined and tested at the model layer but are not yet
-exposed through routes; they are used in Stage 4.
+`User`, `Turf`, `Slot` and `Booking` are exposed through the API (auth/dashboard, turf,
+slot and booking endpoints). `Payment` is defined and tested at the model layer only; it
+is reserved for the later payments stage (the model's currency default remains `"USD"`,
+while live bookings use `"INR"`).
+
+Slot dates are stored as midnight UTC; the API converts to/from the `YYYY-MM-DD` key and
+evaluates "today" and "past" in IST. The `Slot` unique index
+`{ turf: 1, date: 1, startTime: 1 }` is the last line of defence against duplicate slots.
 
 ---
 
 ## Roles & access control
 
-| Role     | Dashboard URL / Stage 3 UI                                    | API access                                                              | How it is assigned                                          |
-| -------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `player` | `/dashboard/player`; browse `/turfs` and `/turfs/[id]`        | Public turf browsing; own role dashboard                                | Default for all public registrations and new Google users   |
-| `owner`  | `/dashboard/owner`; `/dashboard/owner/turfs` (+ `/new`, `/[id]/edit`) | Public browsing + `/api/turfs/manage*` scoped to own turfs              | Demo seed or a direct DB update (admin user UI comes later) |
-| `admin`  | `/dashboard/admin`; `/dashboard/admin/turfs` (+ `/new`, `/[id]/edit`) | Public browsing + `/api/turfs/manage*` for every turf                   | Demo seed or a direct DB update (admin user UI comes later) |
+| Role     | Dashboard URL / Stage 4 UI                                                                                                                     | API access                                                                                                                              | How it is assigned                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `player` | `/dashboard/player`; `/dashboard/player/bookings` (+ `/[id]`); browse `/turfs`, `/turfs/[id]` and book via `/turfs/[id]/book`                  | Public browsing + public slots; own role dashboard; `POST /api/bookings`; own bookings, details and cancellation                         | Default for all public registrations and new Google users   |
+| `owner`  | `/dashboard/owner`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + `/api/turfs/manage*`, `/api/slots/manage*` and `/api/bookings/manage*` scoped to own turfs; approve/reject/complete own-turf bookings | Demo seed or a direct DB update (admin user UI comes later) |
+| `admin`  | `/dashboard/admin`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + management endpoints for every turf, slot and booking; can view any booking, cancel any booking, approve/reject/complete any booking | Demo seed or a direct DB update (admin user UI comes later) |
 
 - Public registration and Google sign-up **never** assign `owner` or `admin`.
 - `verifyToken` reads the user from MongoDB on every request, so role changes and
@@ -1031,9 +1596,14 @@ exposed through routes; they are used in Stage 4.
 - Blocked users get `403` on every authenticated endpoint, including `/api/auth/me`.
 - The browser enforces the same rules for UX (`RequireAuth` redirects guests to
   `/login?next=<path>`, sends wrong-role visitors to their own dashboard and guards every
-  turf management page), but the API is the source of truth.
+  turf, slot and booking page), but the API is the source of truth.
 - Turf ownership is never taken from request bodies or query strings: owners are scoped
-  by `req.user.id`, and management reads/updates/deletes verify the turf's owner.
+  by `req.user.id`, and turf/slot management reads/updates/deletes verify the turf's
+  owner. Owner booking lists and actions verify that the booking's turf belongs to the
+  caller.
+- Booking ownership is never trusted from the client: `POST /api/bookings` accepts only
+  `slotId` and sets `user` from the session. Players can only read/cancel their own
+  bookings; owners can only manage bookings for their own turfs; admins can manage all.
 - Deleting an account immediately invalidates its existing tokens (`401`).
 
 ---
@@ -1071,8 +1641,26 @@ exposed through routes; they are used in Stage 4.
 - **CSRF** — double-submit cookie: state-changing requests need the `turfbook_csrf`
   cookie and a matching `X-CSRF-Token` header (compared in constant time). The token is
   rotated on login/register/Google; the client keeps the latest token in memory and
-  retries once if the server reports a stale token. Turf `POST`, `PATCH` and `DELETE`
-  requests are CSRF-protected.
+  retries once if the server reports a stale token. All state-changing requests are
+  CSRF-protected, including turf, slot and booking `POST`/`PATCH`/`DELETE` calls.
+- **Slot integrity** — slot creation checks opening hours, ordering, past dates (IST) and
+  overlapping ranges before writing; the unique `{ turf, date, startTime }` index catches
+  duplicate start times even under concurrent requests. Booked or actively-booked slots
+  are rejected for edits (`409`), and slots with any booking history cannot be deleted.
+- **Server-authoritative bookings** — `POST /api/bookings` uses a `z.strictObject` with
+  only `slotId`; price, currency, user, turf, slot and initial `pending` status come from
+  the server. The slot is reserved with an atomic conditional update
+  (`status: "available"` → `"booked"` with all expected slot fields in the filter), then
+  the booking is created inside `runInTransaction`; standalone MongoDB falls back to a
+  compensating slot release. This prevents double booking under concurrent requests.
+- **Booking transitions** — every status change uses a conditional
+  `findOneAndUpdate({ _id, status: <expected> })`, so two concurrent actions (for example
+  approve and reject) cannot both succeed; the loser receives `409`. Reject/cancel release
+  the slot in the same transaction as the booking update.
+- **Date handling** — slot `date` values are validated as real calendar days
+  (`YYYY-MM-DD`) and stored at midnight UTC; past-date checks use IST (`UTC+05:30`).
+  Past-date slot creation, past-date booking and cancellation of past bookings are
+  rejected (`400`/`409`). Public slot listings for past dates return an empty list.
 - **Rate limiting** — `POST /api/auth/register`, `/login` and `/google` share a per-IP
   limit (default 10 per 15 minutes). Read-only `/csrf` and `/me` are not counted.
 - **Google verification** — the ID token signature, issuer, expiry and `aud` (our
@@ -1084,12 +1672,18 @@ exposed through routes; they are used in Stage 4.
 - **Stateless JWT limitation** — there is no server-side session/revocation list.
   Logout clears the cookies, but a copy of a valid JWT remains usable until it expires.
   To revoke sessions immediately, block the account (all checks read the DB) or rotate
-  `JWT_SECRET`. Token blacklisting/refresh tokens are out of scope for Stage 3.
+  `JWT_SECRET`. Token blacklisting/refresh tokens are out of scope for Stage 4.
+- **No online payments yet** — bookings are request-and-approval only; no card data is
+  collected or stored, and approving a booking does not represent a payment. Payment
+  routes, checkout and payouts arrive in a later stage using the `Payment` model.
+- **No slot cleanup job** — past slots remain in the database for booking history; the
+  public API simply stops offering them and past bookings cannot be cancelled.
 - **Image URLs** — owners paste arbitrary `http(s)` image URLs; the client renders them
   with a plain `<img>` and falls back to a branded placeholder on error. There is no
   upload pipeline, moderation or image optimisation yet.
-- **Demo seed** — `npm run seed` writes known credentials and demo turfs. Use it only for
-  local development or demos; set `SEED_DEMO_PASSWORD` or skip seeding in production.
+- **Demo seed** — `npm run seed` writes known credentials, demo turfs and demo slots. Use
+  it only for local development or demos; set `SEED_DEMO_PASSWORD` or skip seeding in
+  production.
 - **Secrets** — keep `JWT_SECRET`, database credentials and any future Stripe secrets in
   `.env` files only. `.env.example` files are templates and must not contain secrets.
 
@@ -1103,13 +1697,22 @@ exposed through routes; they are used in Stage 4.
 | ---------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------- |
 | `/`                                      | Public             | Landing page; navbar shows **Log in / Get started** for guests and **Dashboard** when signed in       |
 | `/turfs`                                 | Public             | Live turf directory; search, city, sport, price, sort and pagination are stored in the URL            |
-| `/turfs/[id]`                            | Public             | Details for one active turf (gallery, sports, amenities, hours, price, address); hidden/unknown shows a 404 state |
-| `/login`                                 | Guests             | Email/password form, Google button, link to `/register`; honors safe `?next=`                         |
+| `/turfs/[id]`                            | Public             | Details for one active turf (gallery, sports, amenities, hours, price, address) plus the date picker and available slot list (`?date=`); hidden/unknown shows a 404 state |
+| `/turfs/[id]/book`                       | `player` only      | Booking confirmation for `?slotId=`: server-loaded slot summary, price and turf details, confirm button, redirect to booking details |
+| `/login`                                 | Guests             | Email/password form, Google button, link to `/register`; honors safe `?next=` (including its query string) |
 | `/register`                              | Guests             | Name/email/password form with validation, Google button, link to `/login`                             |
 | `/dashboard`                             | Signed-in users    | Forwards to the user's role dashboard; guests are sent to `/login?next=/dashboard`                    |
-| `/dashboard/player`                      | `player` only      | Player overview with a Browse turfs CTA                                                               |
-| `/dashboard/owner`                       | `owner` only       | Owner overview with a Manage your turfs CTA                                                           |
-| `/dashboard/admin`                       | `admin` only       | Admin overview with a Manage all turfs CTA                                                            |
+| `/dashboard/player`                      | `player` only      | Player overview with My bookings / Browse turfs CTAs                                                  |
+| `/dashboard/player/bookings`             | `player` only      | My bookings: status filter, summary, pagination, cancel dialog, links to details                      |
+| `/dashboard/player/bookings/[id]`        | `player` only      | Booking details: slot, turf, price, status timeline, cancel action when eligible                      |
+| `/dashboard/owner`                       | `owner` only       | Owner overview with Manage slots / Booking requests CTAs                                              |
+| `/dashboard/owner/slots`                 | `owner` only       | Slot management: filters (turf/date/status), create, inline edit, block/unblock, delete; booked slots locked |
+| `/dashboard/owner/bookings`              | `owner` only       | Booking requests for own turfs: summary cards, status filter, pagination, approve/reject/cancel actions |
+| `/dashboard/owner/bookings/[id]`         | `owner` only       | Booking request details with owner actions and player/turf/slot context                               |
+| `/dashboard/admin`                       | `admin` only       | Admin overview with All bookings / Manage slots CTAs                                                  |
+| `/dashboard/admin/slots`                 | `admin` only       | Slot management across every venue (same tools as owner, admin scope)                                 |
+| `/dashboard/admin/bookings`              | `admin` only       | All bookings overview: summary cards, status/turf filters, pagination, every lifecycle action         |
+| `/dashboard/admin/bookings/[id]`         | `admin` only       | Any booking's details with admin actions (approve, reject, complete, cancel)                          |
 | `/dashboard/owner/turfs`                 | `owner` only       | Manage own turfs: filters, visibility status, sorting, pagination, edit / view / delete               |
 | `/dashboard/owner/turfs/new`             | `owner` only       | Create a turf (five-section form with inline validation)                                              |
 | `/dashboard/owner/turfs/[id]/edit`       | `owner` only       | Edit an own turf; shows clear 403/404/error states instead of an empty form                           |
@@ -1118,11 +1721,13 @@ exposed through routes; they are used in Stage 4.
 | `/dashboard/admin/turfs/[id]/edit`       | `admin` only       | Edit any turf                                                                                         |
 
 Next.js 16 `cacheComponents` is enabled: routes that read `usePathname()` or
-`useSearchParams()` (`Navbar`, `TurfBrowse`, `TurfManager`, filter controls) are wrapped
-in `<Suspense>` boundaries with static fallbacks, and dynamic route pages resolve the
-`params` promise inside a `<Suspense>` child. The home page and public layout wrap the
-path-aware `Navbar` with a static `NavbarFallback`; dashboard pages wrap `RequireAuth` in
-a page-level `<Suspense>` with skeleton fallbacks.
+`useSearchParams()` (`Navbar`, `TurfBrowse`, `TurfManager`, `SlotManager`,
+`BookingManager`, `MyBookings`, `BookingConfirm`, `TurfSlots`, filter controls) are
+wrapped in `<Suspense>` boundaries with static fallbacks, and dynamic route pages resolve
+`params` (and `searchParams` where needed) inside a `<Suspense>` child. The home page and
+public layout wrap the path-aware `Navbar` with a static `NavbarFallback`; every dashboard
+page and the public booking page wrap `RequireAuth` in a page-level `<Suspense>` with
+skeleton fallbacks.
 
 ### Auth state & redirects
 
@@ -1131,16 +1736,20 @@ a page-level `<Suspense>` with skeleton fallbacks.
   `unauthenticated`; it exposes `login`, `register`, `loginWithGoogle`, `logout` and
   `clearSession`.
 - `RequireAuth` (used by the dashboard layout and each protected page) shows a loader
-  while the session is checked. Guests are redirected to `/login?next=<pathname>`; a
-  logged-in user visiting another role's dashboard is redirected to their own dashboard.
+  while the session is checked. Guests are redirected to `/login?next=<pathname>` —
+  including the current query string, so a guest opening a booking confirmation link
+  returns to it after login. A logged-in user visiting another role's page is redirected
+  to their own dashboard.
 - After a successful login/registration, `getPostAuthPath()` sends the user to a safe
   relative `next` path. It rejects absolute URLs, protocol-relative URLs (`//evil.example`),
   backslashes, `/login` and `/register`, and ignores `next` targets that belong to a
   different role's dashboard.
 - `DashboardShell` displays the signed-in user, role, avatar initial and a logout button,
-  plus section links: Overview, **Manage turfs** (owners/admins), Browse directory
-  (owners/admins), or Browse turfs (players). Logging out clears the session state and
-  returns to `/login`; on narrow screens the logout control collapses to an icon.
+  plus role-specific section links: players get Overview, **My bookings** and Browse
+  turfs; owners get Overview, Manage turfs, **Slots**, **Booking requests** and Browse
+  directory; admins get the same plus **All bookings** instead of Booking requests.
+  Logging out clears the session state and returns to `/login`; on narrow screens the
+  logout control collapses to an icon.
 - `RoleDashboard` calls `GET /api/dashboard/<role>` with the HttpOnly cookie to prove
   server-side access, then renders the account summary, a **What you can do now** list
   and role-specific actions. A `401` (or `403` from the blocked-account check) clears the

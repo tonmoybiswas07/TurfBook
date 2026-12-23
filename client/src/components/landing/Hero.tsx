@@ -9,8 +9,8 @@ import { PitchIllustration } from "./PitchIllustration";
 
 const HERO_HIGHLIGHTS = [
   "Verified turf listings",
-  "Search by city, sport & price",
-  "Owner management tools",
+  "Live slot availability",
+  "Owner approval on every booking",
 ];
 
 export function Hero() {
@@ -37,10 +37,10 @@ export function Hero() {
           </h1>
 
           <p className="mt-6 max-w-xl text-base leading-relaxed text-mist-300 sm:text-lg">
-            TurfBook connects players with verified sports turfs nearby — and
-            gives owners one dashboard to publish and manage every venue.
-            Search, compare and find your pitch today. Live booking and payments
-            are up next.
+            TurfBook connects players with verified sports turfs nearby — pick
+            an open slot, send a request and let the owner confirm. Owners get
+            one dashboard for turfs, slots and bookings. Online payments are up
+            next.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

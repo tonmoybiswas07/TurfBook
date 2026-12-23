@@ -41,14 +41,14 @@ const STAGES = [
   },
   {
     number: "04",
-    title: "Bookings & Payments",
-    status: "Up next",
-    state: "next",
+    title: "Slots & Bookings",
+    status: "Live now",
+    state: "live",
     description: "The full booking loop, from open slot to confirmed game.",
     items: [
-      "Live slot availability & management",
-      "Instant booking confirmation",
-      "Stripe checkout, owner payouts & admin controls",
+      "Owner slot management with overlap protection",
+      "Player booking requests, approvals & cancellations",
+      "Admin booking overview — online payments next",
     ],
   },
 ] as const;
@@ -82,7 +82,7 @@ export function GetStarted() {
               Ready for <span className="text-pitch-400">kickoff?</span>
             </>
           }
-          description="TurfBook is rolling out in focused stages. Here is what is live today — and what is warming up on the sidelines."
+          description="TurfBook is rolling out in focused stages. Here is what is live today — and what is next on the roadmap."
         />
 
         <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:mt-16 xl:grid-cols-4">

@@ -5,7 +5,7 @@ const FAQS = [
   {
     question: "What is TurfBook?",
     answer:
-      "TurfBook is a sports turf booking platform that brings players, turf owners and admins onto one simple, modern web app. Today it includes a public turf directory and full turf management for owners and admins; live booking and payments are on the way.",
+      "TurfBook is a sports turf booking platform that brings players, turf owners and admins onto one simple, modern web app. Today it includes a public turf directory, turf and slot management, and a full booking request loop for players, owners and admins; online payments are on the way.",
   },
   {
     question: "How do I find a turf on TurfBook?",
@@ -15,17 +15,17 @@ const FAQS = [
   {
     question: "How do turf owners manage their venues?",
     answer:
-      "Owners add turfs from the owner dashboard. Each listing includes a description, address, sports, hourly price, opening and closing times, amenities and optional photo URLs. Owners can edit details at any time and switch a listing between active (public) and inactive (hidden).",
+      "Owners add turfs from the owner dashboard, then publish hourly slots for each venue inside its opening hours. Slots cannot overlap, past dates are rejected and a booked slot is locked so reservations can't be moved. Owners approve or reject booking requests from the same dashboard.",
   },
   {
     question: "What can admins do?",
     answer:
-      "Admins have full access to every listing on TurfBook from the admin dashboard. They can search, filter, edit or delete any turf, including hiding a venue by marking it inactive. User management, bookings and payment controls arrive in upcoming phases.",
+      "Admins have full access to every listing, slot and booking on TurfBook from the admin dashboard. They can search, filter, edit or delete turfs, manage slots for any venue, and approve, reject, cancel or complete bookings. Online payment controls arrive in a later phase.",
   },
   {
     question: "Is TurfBook available right now?",
     answer:
-      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and this landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 — live now — adds the public turf directory, detailed venue pages and full turf CRUD for owners and admins. Stage 4 will bring slot availability, instant booking, Stripe checkout and payouts.",
+      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and the landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 added the public turf directory, detailed venue pages and full turf management. Stage 4 — live now — brings hourly slot management, booking requests, owner approvals and cancellations. Online payments and payouts are planned for a later stage.",
   },
 ];
 
