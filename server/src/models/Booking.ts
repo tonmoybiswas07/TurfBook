@@ -42,7 +42,8 @@ const bookingSchema = new Schema<IBooking>(
       type: String,
       enum: {
         values: BOOKING_STATUSES,
-        message: "Status must be pending, confirmed, cancelled or completed",
+        message:
+          "Status must be pending, approved, rejected, cancelled or completed",
       },
       default: "pending",
     },
@@ -53,10 +54,10 @@ const bookingSchema = new Schema<IBooking>(
     },
     currency: {
       type: String,
-      default: "USD",
+      default: "INR",
       uppercase: true,
       trim: true,
-      match: [/^[A-Z]{3}$/, "Currency must be a 3-letter ISO code, e.g. USD"],
+      match: [/^[A-Z]{3}$/, "Currency must be a 3-letter ISO code, e.g. INR"],
     },
     cancelledAt: { type: Date, default: null },
   },

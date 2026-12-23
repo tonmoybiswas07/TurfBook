@@ -40,7 +40,11 @@ export function RequireAuth({
 
   useEffect(() => {
     if (isGuest) {
-      router.replace(authHref("/login", pathname));
+      // Keep the query string (for example ?slotId=... on the booking
+      // confirmation page) so the user returns to the exact page after login.
+      const search =
+        typeof window !== "undefined" ? window.location.search : "";
+      router.replace(authHref("/login", `${pathname}${search}`));
       return;
     }
 

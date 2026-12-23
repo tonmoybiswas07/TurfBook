@@ -488,7 +488,7 @@ test("Booking model: valid booking, defaults, references and validation", async 
   assert.equal(booking.slot.toString(), slot._id.toString());
   assert.equal(booking.status, "pending");
   assert.equal(booking.totalAmount, 900);
-  assert.equal(booking.currency, "USD");
+  assert.equal(booking.currency, "INR");
   assert.equal(booking.cancelledAt, null);
   assert.ok(booking.createdAt instanceof Date);
   assert.ok(booking.updatedAt instanceof Date);
@@ -500,10 +500,10 @@ test("Booking model: valid booking, defaults, references and validation", async 
     slot: slot._id,
     totalAmount: 750,
     currency: "inr",
-    status: "confirmed",
+    status: "approved",
   });
   assert.equal(inrBooking.currency, "INR");
-  assert.equal(inrBooking.status, "confirmed");
+  assert.equal(inrBooking.status, "approved");
 
   // References populate across collections; the user stays safe.
   const populated = await Booking.findById(booking._id)
@@ -543,7 +543,13 @@ test("Booking model: valid booking, defaults, references and validation", async 
     "currency",
   );
 
-  for (const status of ["pending", "confirmed", "cancelled", "completed"] as const) {
+  for (const status of [
+    "pending",
+    "approved",
+    "rejected",
+    "cancelled",
+    "completed",
+  ] as const) {
     const created = await Booking.create({ ...base, status });
     assert.equal(created.status, status);
   }

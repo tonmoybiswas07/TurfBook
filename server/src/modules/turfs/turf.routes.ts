@@ -3,6 +3,8 @@ import { authorizeRoles } from "../../middleware/authorizeRoles.js";
 import { checkBlocked } from "../../middleware/checkBlocked.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyToken } from "../../middleware/verifyToken.js";
+import { listPublicTurfSlotsHandler } from "../slots/slot.controller.js";
+import { publicTurfSlotsQuerySchema } from "../slots/slot.validation.js";
 import {
   createTurfHandler,
   deleteTurfHandler,
@@ -82,8 +84,16 @@ turfRouter.delete(
 );
 
 // ---------------------------------------------------------------------------
-// Public details (keep last so it only matches a single id segment)
+// Public details and slot availability (keep last so they only match below
+// the management routes)
 // ---------------------------------------------------------------------------
+
+// GET /api/turfs/:id/slots?date=YYYY-MM-DD — available slots for a public turf.
+turfRouter.get(
+  "/:id/slots",
+  validateRequest({ params: turfIdParamsSchema, query: publicTurfSlotsQuerySchema }),
+  listPublicTurfSlotsHandler,
+);
 
 turfRouter.get(
   "/:id",

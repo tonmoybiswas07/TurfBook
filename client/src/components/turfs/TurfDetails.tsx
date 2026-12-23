@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { TurfSlots } from "@/components/bookings/TurfSlots";
 import { TurfImage } from "@/components/turfs/TurfImage";
 import { ErrorState, TurfDetailsSkeleton } from "@/components/turfs/TurfStates";
 import {
@@ -11,7 +12,6 @@ import {
   CheckIcon,
   ClockIcon,
   MapPinIcon,
-  SparkIcon,
   UsersIcon,
 } from "@/components/ui/Icons";
 import { ApiError } from "@/lib/api";
@@ -38,7 +38,13 @@ interface DetailsState {
 }
 
 /** Public details page for one active turf. */
-export function TurfDetails({ id }: { id: string }) {
+export function TurfDetails({
+  id,
+  initialDate,
+}: {
+  id: string;
+  initialDate?: string;
+}) {
   const isValidId = isValidTurfId(id);
   const [attempt, setAttempt] = useState(0);
   const [activeImage, setActiveImage] = useState(0);
@@ -185,6 +191,8 @@ export function TurfDetails({ id }: { id: string }) {
         </p>
       </header>
 
+      <TurfSlots turf={turf} initialDate={initialDate} />
+
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:gap-10">
         <div className="min-w-0 space-y-6">
           <section aria-label="Turf photos">
@@ -329,18 +337,22 @@ export function TurfDetails({ id }: { id: string }) {
               </div>
             </dl>
 
-            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-pitch-300 uppercase">
-                <SparkIcon className="size-4" />
-                Booking coming next
+            <div className="mt-6 rounded-2xl border border-pitch-400/25 bg-pitch-400/[0.07] p-4">
+              <p className="font-mono text-[10px] tracking-[0.18em] text-pitch-300 uppercase">
+                Ready to play?
               </p>
               <p className="mt-2 text-sm leading-relaxed text-mist-300">
-                Live slot availability and secure checkout arrive in the next
-                phase. For now, browse venues and compare prices before you play.
+                Pick an open slot above, send a request and the turf owner will
+                confirm it.
               </p>
             </div>
 
-            <Link href="/turfs" className={`${SECONDARY_BUTTON} mt-4 w-full`}>
+            <a href="#slots" className={`${PRIMARY_BUTTON} mt-4 w-full`}>
+              <CalendarCheckIcon className="size-4" />
+              Choose a slot
+            </a>
+
+            <Link href="/turfs" className={`${SECONDARY_BUTTON} mt-3 w-full`}>
               Browse more turfs
             </Link>
           </section>
