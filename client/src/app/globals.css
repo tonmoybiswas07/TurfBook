@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+/* --------------------------------------------------------------------------
+   TurfBook design tokens
+   Dark navy base, pitch green accents and crisp white typography.
+   Tailwind v4 turns these variables into utilities (bg-navy-900, text-pitch-400…).
+   -------------------------------------------------------------------------- */
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: var(--font-barlow-condensed), "Arial Narrow", ui-sans-serif,
+    sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --color-navy-950: #04121f;
+  --color-navy-900: #071a2d;
+  --color-navy-850: #0a2138;
+  --color-navy-800: #0d2942;
+  --color-navy-700: #143a5c;
+  --color-navy-600: #1d4d77;
+
+  --color-pitch-100: #d1fae5;
+  --color-pitch-200: #a7f3d0;
+  --color-pitch-300: #6ee7b7;
+  --color-pitch-400: #34d399;
+  --color-pitch-500: #10b981;
+  --color-pitch-600: #059669;
+  --color-pitch-700: #047857;
+
+  --color-mist-100: #e8f0f8;
+  --color-mist-200: #c9d9e8;
+  --color-mist-300: #a3b9cf;
+  --color-mist-400: #7f99b3;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    /* Keeps anchor targets clear of the sticky navbar. */
+    scroll-padding-top: 5.5rem;
+  }
+
+  body {
+    background-color: var(--color-navy-950);
+    color: var(--color-mist-100);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-pitch-400);
+    color: var(--color-navy-950);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@layer utilities {
+  /* Subtle pitch-style grid used behind dark sections. */
+  .bg-pitch-grid {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }
+
+  /* Soft green + navy floodlight glow for hero/footer sections. */
+  .hero-glow {
+    background:
+      radial-gradient(
+        55% 60% at 80% 30%,
+        rgb(16 185 129 / 0.22),
+        transparent 65%
+      ),
+      radial-gradient(
+        45% 50% at 12% 8%,
+        rgb(29 77 119 / 0.5),
+        transparent 70%
+      );
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Landing page motion
+   -------------------------------------------------------------------------- */
+.marquee-track {
+  animation: turfbook-marquee 36s linear infinite;
+}
+
+@keyframes turfbook-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.float-card {
+  animation: turfbook-float 7s ease-in-out infinite;
+}
+
+.float-card-delayed {
+  animation-delay: 1.6s;
+}
+
+@keyframes turfbook-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track,
+  .float-card,
+  .float-card-delayed {
+    animation: none;
+  }
+}
