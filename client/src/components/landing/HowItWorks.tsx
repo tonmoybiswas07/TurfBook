@@ -1,7 +1,7 @@
 import {
-  CalendarClockIcon,
+  ClockIcon,
   CreditCardIcon,
-  MapPinIcon,
+  SearchIcon,
 } from "@/components/ui/Icons";
 import { SectionHeading } from "./SectionHeading";
 
@@ -10,21 +10,21 @@ const STEPS = [
     number: "01",
     title: "Find your turf",
     description:
-      "Browse verified turfs near you and compare sports, surfaces and prices in one place.",
-    icon: MapPinIcon,
+      "Search the live directory by name, city or amenity, then filter by sport and hourly price to shortlist pitches.",
+    icon: SearchIcon,
   },
   {
     number: "02",
-    title: "Pick your slot",
+    title: "Compare details",
     description:
-      "Check live availability and lock in the time that works for your squad — no phone calls.",
-    icon: CalendarClockIcon,
+      "Open any venue to check photos, sports, amenities, exact location, opening hours and price per hour.",
+    icon: ClockIcon,
   },
   {
     number: "03",
-    title: "Pay & play",
+    title: "Book & play",
     description:
-      "Check out securely with Stripe and get instant confirmation. Then just show up and play.",
+      "Live slot availability, instant booking and secure Stripe checkout arrive in the next phase. Then just show up and play.",
     icon: CreditCardIcon,
   },
 ];
@@ -37,11 +37,11 @@ export function HowItWorks() {
           eyebrow="How it works"
           title={
             <>
-              From scrolling to scoring in{" "}
+              From searching to scoring in{" "}
               <span className="text-pitch-400">three steps.</span>
             </>
           }
-          description="Booking a pitch should be as quick as a kick-off. TurfBook keeps the whole process simple, transparent and mobile-friendly."
+          description="Finding a pitch should be as quick as kick-off. Browse and compare venues now — live slot booking and checkout arrive in the next phase."
         />
 
         <ol className="mt-12 grid gap-5 md:grid-cols-3 lg:mt-16">

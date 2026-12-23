@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/Icons";
 import { ApiError, apiRequest } from "@/lib/api";
 import { ROLE_LABELS, type AuthUser, type UserRole } from "@/lib/auth";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 interface DashboardData {
   role: UserRole;
@@ -26,6 +27,31 @@ const ROLE_ICONS: Record<UserRole, typeof CalendarCheckIcon> = {
   player: CalendarCheckIcon,
   owner: LayoutDashboardIcon,
   admin: ShieldCheckIcon,
+};
+
+const ROLE_ACTIONS: Record<
+  UserRole,
+  {
+    primary: { label: string; href: string };
+    secondary: { label: string; href: string };
+    subtitle: string;
+  }
+> = {
+  player: {
+    primary: { label: "Browse turfs", href: "/turfs" },
+    secondary: { label: "View roadmap", href: "/#get-started" },
+    subtitle: "The public turf directory is live.",
+  },
+  owner: {
+    primary: { label: "Manage your turfs", href: "/dashboard/owner/turfs" },
+    secondary: { label: "Browse directory", href: "/turfs" },
+    subtitle: "Your turf management tools are live.",
+  },
+  admin: {
+    primary: { label: "Manage all turfs", href: "/dashboard/admin/turfs" },
+    secondary: { label: "Browse directory", href: "/turfs" },
+    subtitle: "You have full control over every listing.",
+  },
 };
 
 function formatMemberSince(value: string): string {
@@ -128,6 +154,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
   }
 
   const Icon = ROLE_ICONS[role];
+  const actions = ROLE_ACTIONS[role];
   const account = data.user;
 
   return (
@@ -136,7 +163,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-3.5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-pitch-300 uppercase">
             <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-            Stage 2 · {ROLE_LABELS[role]} workspace
+            Stage 3 · {ROLE_LABELS[role]} workspace
           </p>
           <h1 className="mt-4 font-display text-4xl leading-none font-extrabold tracking-tight text-white uppercase sm:text-5xl">
             {data.title}
@@ -164,11 +191,9 @@ export function RoleDashboard({ role }: { role: UserRole }) {
             </span>
             <div>
               <h2 className="font-display text-2xl font-bold tracking-wide text-white uppercase">
-                Coming in Stage 3
+                What you can do now
               </h2>
-              <p className="text-sm text-mist-400">
-                Your {ROLE_LABELS[role].toLowerCase()} tools are warming up.
-              </p>
+              <p className="text-sm text-mist-400">{actions.subtitle}</p>
             </div>
           </div>
 
@@ -187,18 +212,12 @@ export function RoleDashboard({ role }: { role: UserRole }) {
           </ul>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300 active:scale-[0.98]"
-            >
-              Back to home
+            <Link href={actions.primary.href} className={PRIMARY_BUTTON}>
+              {actions.primary.label}
               <ArrowRightIcon className="size-4" />
             </Link>
-            <Link
-              href="/#get-started"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400"
-            >
-              View roadmap
+            <Link href={actions.secondary.href} className={SECONDARY_BUTTON}>
+              {actions.secondary.label}
             </Link>
           </div>
         </section>

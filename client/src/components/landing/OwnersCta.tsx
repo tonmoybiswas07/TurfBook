@@ -1,14 +1,15 @@
+import Link from "next/link";
 import {
   ArrowRightIcon,
   CalendarCheckIcon,
   CreditCardIcon,
-  TrendingUpIcon,
+  LayoutDashboardIcon,
 } from "@/components/ui/Icons";
 
 const OWNER_BENEFITS = [
-  { label: "Simple slot & price management", icon: CalendarCheckIcon },
-  { label: "Real-time booking calendar", icon: TrendingUpIcon },
-  { label: "Fast, trackable payouts", icon: CreditCardIcon },
+  { label: "Publish your venue in minutes", icon: LayoutDashboardIcon },
+  { label: "Control pricing, hours & visibility", icon: CalendarCheckIcon },
+  { label: "Bookings & payouts arriving next", icon: CreditCardIcon },
 ];
 
 export function OwnersCta() {
@@ -37,17 +38,26 @@ export function OwnersCta() {
               </h2>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-navy-950/80">
                 Stop juggling phone calls and paper schedules. TurfBook gives
-                you one dashboard to manage your venue, keep slots up to date
-                and get paid without the back-and-forth.
+                you one dashboard to publish your venue, update prices and
+                opening hours, and choose when you appear in the public
+                directory. Live bookings and payouts arrive in the next phase.
               </p>
 
-              <a
-                href="#get-started"
-                className="mt-8 inline-flex items-center justify-center gap-2 rounded-full bg-navy-950 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-navy-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-950 active:scale-[0.98] sm:text-base"
-              >
-                Get early access
-                <ArrowRightIcon className="size-4" />
-              </a>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <Link
+                  href="/register"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-navy-950 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-navy-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-950 active:scale-[0.98] sm:text-base"
+                >
+                  Get started
+                  <ArrowRightIcon className="size-4" />
+                </Link>
+                <Link
+                  href="/dashboard/owner"
+                  className="inline-flex items-center justify-center rounded-full border border-navy-950/25 px-6 py-3.5 text-sm font-semibold text-navy-950 transition hover:border-navy-950/50 hover:bg-navy-950/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-950 active:scale-[0.98] sm:text-base"
+                >
+                  Owner dashboard
+                </Link>
+              </div>
             </div>
 
             <ul className="space-y-3 rounded-3xl border border-navy-950/10 bg-navy-950/[0.06] p-4 backdrop-blur-sm sm:p-5">

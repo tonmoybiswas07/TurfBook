@@ -1,12 +1,17 @@
+import Link from "next/link";
 import {
-  ArrowDownIcon,
-  CalendarCheckIcon,
+  ArrowRightIcon,
   CheckIcon,
+  SearchIcon,
   ShieldCheckIcon,
 } from "@/components/ui/Icons";
 import { PitchIllustration } from "./PitchIllustration";
 
-const HERO_HIGHLIGHTS = ["Verified turfs", "Live availability", "Secure checkout"];
+const HERO_HIGHLIGHTS = [
+  "Verified turf listings",
+  "Search by city, sport & price",
+  "Owner management tools",
+];
 
 export function Hero() {
   return (
@@ -32,19 +37,20 @@ export function Hero() {
           </h1>
 
           <p className="mt-6 max-w-xl text-base leading-relaxed text-mist-300 sm:text-lg">
-            TurfBook connects players with the best sports turfs nearby — and
-            gives owners the tools to fill every slot. No phone calls, no double
-            bookings. Just pick a time and play.
+            TurfBook connects players with verified sports turfs nearby — and
+            gives owners one dashboard to publish and manage every venue.
+            Search, compare and find your pitch today. Live booking and payments
+            are up next.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <a
-              href="#how-it-works"
+            <Link
+              href="/turfs"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-pitch-500 px-6 py-3.5 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300 active:scale-[0.98] sm:text-base"
             >
-              See how it works
-              <ArrowDownIcon className="size-4" />
-            </a>
+              Browse turfs
+              <ArrowRightIcon className="size-4" />
+            </Link>
             <a
               href="#owners"
               className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400 active:scale-[0.98] sm:text-base"
@@ -92,12 +98,12 @@ export function Hero() {
                 className="float-card absolute top-24 -left-3 hidden items-center gap-3 rounded-2xl bg-white p-3.5 pr-5 text-navy-950 shadow-2xl sm:flex lg:-left-8"
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-pitch-500 text-navy-950">
-                  <CalendarCheckIcon className="size-5" />
+                  <SearchIcon className="size-5" />
                 </span>
                 <span className="leading-tight">
-                  <span className="block text-sm font-bold">Instant booking</span>
+                  <span className="block text-sm font-bold">Live turf directory</span>
                   <span className="block text-xs font-medium text-navy-700">
-                    Pick a slot. It&apos;s yours.
+                    Search by sport and city.
                   </span>
                 </span>
               </div>

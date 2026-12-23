@@ -1,49 +1,49 @@
 import {
-  ClockIcon,
   CreditCardIcon,
   LayoutDashboardIcon,
+  MapPinIcon,
+  SearchIcon,
   ShieldCheckIcon,
   UsersIcon,
-  ZapIcon,
 } from "@/components/ui/Icons";
 import { SectionHeading } from "./SectionHeading";
 
 const FEATURES = [
   {
-    title: "Live availability",
+    title: "Verified turf listings",
     description:
-      "See which slots are open across turfs before you leave home — no calls, no guesswork.",
-    icon: ClockIcon,
-  },
-  {
-    title: "Instant confirmation",
-    description:
-      "Book in a few taps and get your slot secured on the spot.",
-    icon: ZapIcon,
-  },
-  {
-    title: "Secure Stripe checkout",
-    description:
-      "Pay online through Stripe with the cards and digital wallets you already trust.",
-    icon: CreditCardIcon,
-  },
-  {
-    title: "Verified turfs",
-    description:
-      "Every venue is reviewed, so the pitch you see is the pitch you get.",
+      "Every active venue shows real photos, location, sports and hourly pricing — what you see is what you play on.",
     icon: ShieldCheckIcon,
+  },
+  {
+    title: "Smart search & filters",
+    description:
+      "Search by name, area or amenity and narrow results by city, sport and price range.",
+    icon: SearchIcon,
+  },
+  {
+    title: "Detailed venue pages",
+    description:
+      "Check opening hours, amenities, photo gallery and location on one clear page before choosing.",
+    icon: MapPinIcon,
   },
   {
     title: "Owner dashboard",
     description:
-      "Publish slots, set prices and manage bookings from one simple place.",
+      "Publish turfs, update pricing and hours, add photos and switch listings between public and hidden.",
     icon: LayoutDashboardIcon,
   },
   {
-    title: "Role-based access",
+    title: "Admin oversight",
     description:
-      "Players, owners and admins each get the right tools — nothing more, nothing less.",
+      "Admins can search, filter, edit or remove any listing across TurfBook from one dashboard.",
     icon: UsersIcon,
+  },
+  {
+    title: "Bookings & payments next",
+    description:
+      "Live slot availability, instant booking confirmation and Stripe checkout are up next on the roadmap.",
+    icon: CreditCardIcon,
   },
 ];
 
@@ -67,7 +67,7 @@ export function Features() {
               <span className="text-pitch-400">get on the pitch.</span>
             </>
           }
-          description="One platform for discovering turfs, filling slots and keeping every booking organised — for players, owners and admins alike."
+          description="The turf directory and owner tools are live today. Bookings and payments are warming up on the sidelines — for players, owners and admins alike."
         />
 
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:mt-16 lg:grid-cols-3">

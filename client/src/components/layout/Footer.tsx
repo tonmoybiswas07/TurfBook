@@ -2,16 +2,18 @@ import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
 
 const EXPLORE_LINKS = [
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Features", href: "#features" },
-  { label: "Roles", href: "#roles" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Browse turfs", href: "/turfs" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Features", href: "/#features" },
+  { label: "Roles", href: "/#roles" },
+  { label: "FAQ", href: "/#faq" },
 ];
 
 const OWNER_LINKS = [
-  { label: "Why TurfBook", href: "#owners" },
+  { label: "Why TurfBook", href: "/#owners" },
+  { label: "Owner dashboard", href: "/dashboard/owner" },
   { label: "Create an account", href: "/register" },
-  { label: "Build roadmap", href: "#get-started" },
+  { label: "Build roadmap", href: "/#get-started" },
 ];
 
 export function Footer() {
@@ -22,13 +24,13 @@ export function Footer() {
           <div className="max-w-sm">
             <Logo />
             <p className="mt-5 text-sm leading-relaxed text-mist-300">
-              The home ground for your next game. TurfBook makes finding,
-              booking and managing sports turfs simple for players, owners and
-              admins.
+              The home ground for your next game. TurfBook makes finding and
+              managing sports turfs simple for players, owners and admins —
+              with bookings and payments up next.
             </p>
             <p className="mt-5 inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-pitch-400 uppercase">
               <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-              Stage 2 · Accounts live
+              Stage 3 · Turf management live
             </p>
           </div>
 

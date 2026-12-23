@@ -2,24 +2,32 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ArrowRightIcon, MenuIcon, XIcon } from "@/components/ui/Icons";
 import { Logo } from "@/components/ui/Logo";
 import { dashboardPath } from "@/lib/auth";
 
 const NAV_LINKS = [
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Features", href: "#features" },
-  { label: "Roles", href: "#roles" },
-  { label: "For owners", href: "#owners" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Browse turfs", href: "/turfs" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Features", href: "/#features" },
+  { label: "Roles", href: "/#roles" },
+  { label: "For owners", href: "/#owners" },
+  { label: "FAQ", href: "/#faq" },
 ];
 
 export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { status, user } = useAuth();
+  const pathname = usePathname();
 
   const dashboardHref = user ? dashboardPath(user.role) : "/dashboard";
+  const homeHref = pathname === "/" ? "#top" : "/";
+  const isActive = (href: string) =>
+    href === "/turfs"
+      ? pathname === "/turfs" || pathname.startsWith("/turfs/")
+      : pathname === href;
 
   // Close the mobile menu when the user presses Escape.
   useEffect(() => {
@@ -43,26 +51,39 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-navy-950/85 backdrop-blur-xl">
       <div className="mx-auto flex h-[76px] w-full max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-10">
-        <a
-          href="#top"
-          aria-label="TurfBook — back to top"
+        <Link
+          href={homeHref}
+          aria-label={pathname === "/" ? "TurfBook — back to top" : "TurfBook — home"}
           onClick={closeMenu}
           className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pitch-400"
         >
           <Logo />
-        </a>
+        </Link>
 
         {/* Desktop navigation */}
-        <nav aria-label="Primary" className="hidden items-center gap-8 lg:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-sm font-medium text-mist-300 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pitch-400"
-            >
-              {link.label}
-            </a>
-          ))}
+        <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex xl:gap-7">
+          {NAV_LINKS.map((link) => {
+            const active = isActive(link.href);
+
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pitch-400 ${
+                  active ? "text-white" : "text-mist-300 hover:text-white"
+                }`}
+              >
+                {link.label}
+                {active ? (
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-pitch-400"
+                  />
+                ) : null}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-3">
@@ -111,16 +132,25 @@ export function Navbar() {
           className="border-t border-white/[0.06] bg-navy-950/95 px-5 pt-4 pb-6 backdrop-blur-xl lg:hidden"
         >
           <nav aria-label="Mobile" className="flex flex-col gap-1">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={closeMenu}
-                className="rounded-xl px-4 py-3 text-base font-medium text-mist-200 transition hover:bg-white/5 hover:text-white"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const active = isActive(link.href);
+
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={closeMenu}
+                  aria-current={active ? "page" : undefined}
+                  className={`rounded-xl px-4 py-3 text-base font-medium transition ${
+                    active
+                      ? "bg-pitch-400/10 text-pitch-200"
+                      : "text-mist-200 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
 
             <div className="mt-3 flex flex-col gap-2.5 border-t border-white/[0.06] pt-4">
               {status === "loading" ? (

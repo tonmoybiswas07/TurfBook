@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { RequireAuth } from "@/components/auth/RequireAuth";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { LogOutIcon } from "@/components/ui/Icons";
@@ -11,7 +12,7 @@ import { ROLE_LABELS, dashboardPath } from "@/lib/auth";
 
 /**
  * Wraps every /dashboard route: checks the session first (RequireAuth), then
- * renders the shared header with the signed-in user and a logout button.
+ * renders the shared header with the signed-in user, section links and logout.
  */
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
@@ -23,6 +24,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 function DashboardFrame({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
   const [loggingOut, setLoggingOut] = useState(false);
 
   if (!user) {
@@ -37,6 +39,27 @@ function DashboardFrame({ children }: { children: ReactNode }) {
   }
 
   const initial = user.name.trim().charAt(0).toUpperCase() || "T";
+  const basePath = dashboardPath(user.role);
+  const isManager = user.role === "owner" || user.role === "admin";
+
+  const navItems = isManager
+    ? [
+        { label: "Overview", href: basePath },
+        { label: "Manage turfs", href: `${basePath}/turfs` },
+        { label: "Browse directory", href: "/turfs" },
+      ]
+    : [
+        { label: "Overview", href: basePath },
+        { label: "Browse turfs", href: "/turfs" },
+      ];
+
+  function isNavActive(href: string): boolean {
+    if (href === "/turfs") {
+      return pathname === "/turfs" || pathname.startsWith("/turfs/");
+    }
+    if (href === basePath) return pathname === basePath;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
 
   return (
     <div className="relative flex min-h-screen flex-1 flex-col">
@@ -48,7 +71,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       <header className="relative z-20 border-b border-white/[0.06] bg-navy-950/80 backdrop-blur-xl">
         <div className="mx-auto flex h-[72px] w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
           <Link
-            href={dashboardPath(user.role)}
+            href={basePath}
             aria-label="TurfBook dashboard"
             className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pitch-400"
           >
@@ -86,6 +109,32 @@ function DashboardFrame({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+
+        <nav
+          aria-label="Dashboard sections"
+          className="border-t border-white/[0.06]"
+        >
+          <div className="mx-auto flex w-full max-w-6xl gap-1.5 overflow-x-auto px-5 py-2.5 sm:px-8">
+            {navItems.map((item) => {
+              const active = isNavActive(item.href);
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex shrink-0 items-center rounded-full px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-400 ${
+                    active
+                      ? "border border-pitch-400/30 bg-pitch-400/15 text-pitch-200"
+                      : "border border-transparent text-mist-300 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </header>
 
       <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8 sm:py-14">
@@ -93,7 +142,8 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.06] px-5 py-5 text-center text-xs text-mist-400">
-        TurfBook · Stage 2 preview — bookings, venues and payments arrive in Stage 3.
+        TurfBook · Stage 3 preview — turf management is live. Bookings and
+        payments arrive in the next phase.
       </footer>
     </div>
   );

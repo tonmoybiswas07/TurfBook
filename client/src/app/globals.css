@@ -35,6 +35,8 @@
 
 @layer base {
   html {
+    /* Dark native controls (select menus, time pickers, checkboxes). */
+    color-scheme: dark;
     scroll-behavior: smooth;
     /* Keeps anchor targets clear of the sticky navbar. */
     scroll-padding-top: 5.5rem;
