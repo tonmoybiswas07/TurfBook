@@ -1794,6 +1794,90 @@ skeleton fallbacks.
 - **States (`TurfStates`)** — shared card/row/grid skeletons, details/form/browse
   skeletons, `EmptyState` and `ErrorState` used across every turf page.
 
+### Slots & bookings (Stage 4)
+
+- **Shared domain helpers** — `src/lib/bookings.ts` holds slot and booking types, status
+  metadata (`SLOT_STATUS_META`, `BOOKING_STATUS_META`), client limits that mirror the
+  server (`MAX_SLOT_PRICE = 1_000_000`, `DEFAULT_SLOT_PAGE_SIZE = 50`,
+  `DEFAULT_BOOKING_PAGE_SIZE = 10`), IST date-key helpers (`todayDateKey`,
+  `dateKeyOffset`, `upcomingDateKeys`, `isPastDateKey`, `isValidDateKey`,
+  `relativeDayLabel`), slot/booking display formatters (12-hour times, durations, INR
+  amounts via `formatPrice`, dates/timestamps), URL ↔ filter conversion
+  (`parseSlotFilters`, `slotFiltersToHref`, `parseBookingFilters`,
+  `bookingFiltersToHref`), `canCancelBooking()`, `isSlotBookable()`,
+  `validateSlotTimes()` and all API calls (`getPublicTurfSlots`, `getPublicSlot`,
+  `getManageableTurfs`, `getManagedSlots`, `getManagedSlot`, `createSlot`, `updateSlot`,
+  `deleteSlot`, `createBooking`, `getMyBookings`, `getMyBooking`, `cancelBooking`,
+  `getManagedBookings`, `getManagedBooking`, `approveBooking`, `rejectBooking`,
+  `completeBooking`). `isSessionEndingError` is reused from `lib/turfs.ts`.
+- **Public slot picker (`TurfSlots`)** — rendered on `/turfs/[id]`. Players pick a date
+  with a native date input plus quick choices for the next five days (starting today,
+  IST), and the component loads only `available` slots for that day via
+  `GET /api/turfs/:id/slots`. Each slot shows its time window, duration and price; slots
+  link to `/turfs/[id]/book?slotId=…`. Request-keyed state ignores stale responses,
+  refreshes are manual, and loading (skeleton grid), empty ("no open slots for this
+  date"), past-date and error states are distinct. The chosen date is reflected in the
+  URL `?date=` so it survives refresh/back.
+- **Booking confirmation (`BookingConfirm`)** — `/turfs/[id]/book?slotId=…`, guarded by
+  `RequireAuth allowedRole="player"`. It validates the turf id and slot id, loads the slot
+  from `GET /api/slots/:id` and the turf from `GET /api/turfs/:id`, and shows the
+  server-priced summary (turf, address, date, time window, duration, price in INR) with
+  a **Confirm booking** action. Non-available or past slots are rejected client-side with
+  a clear message and a link back to the turf. `createBooking(slotId)` sends only the slot
+  id. On success the player is redirected to
+  `/dashboard/player/bookings/<id>?notice=created`; `409` conflicts explain that the slot
+  was just taken and offer the slot picker again.
+- **My bookings (`MyBookings` + `/dashboard/player/bookings`)** — URL-driven status filter
+  (`all` + five statuses), status summary cards from `data.summary`, pagination, and
+  booking cards with status badge, turf, date/time window, total and a **View details**
+  link. Eligible `pending`/`approved` future bookings offer **Cancel booking** behind a
+  `ConfirmDialog`; cancelling calls `PATCH /api/bookings/:id/cancel`, shows a success
+  banner and refreshes the list. If the current page empties, it steps back a page.
+  Loading, empty ("no bookings yet" vs "no bookings match") and error states are
+  separate; session-ending errors clear the local session.
+- **Booking details (`BookingDetailsPage`)** — shared by player, owner and admin detail
+  routes. Shows a status badge, booking reference, key facts (player, turf, address,
+  slot date/time, duration, total in INR, created/updated, cancelled date when present),
+  a status timeline and role-appropriate actions:
+  - player: **Cancel booking** when `canCancelBooking()` allows it, plus the
+    `?notice=created` success banner after confirmation;
+  - owner/admin: **Approve**, **Reject**, **Complete** and (for admins, or eligible
+    owner-side cases) **Cancel**, each confirmed with `ConfirmDialog`, with inline error
+    feedback for `409` races (e.g. "already approved") and a refresh of the booking on
+    success;
+  - forbidden/not-found/error states link back to the right bookings list.
+- **Booking manager (`BookingManager` + owner/admin booking pages)** — shared owner
+  "Booking requests" queue and admin "All bookings" overview. Summary cards
+  (`total`, `pending`, `approved`, `rejected`, `cancelled`, `completed`), URL-driven
+  status filter, optional turf filter (admin: any manageable turf; owner: own turfs),
+  pagination, and cards showing player name/email, turf, slot, total and inline quick
+  actions (approve/reject on pending, complete on approved, cancel on eligible) with a
+  confirmation dialog and success/error feedback. Clicking through opens the booking
+  details page. The `turfId` query parameter (for example from a booked slot card in the
+  slot manager) pre-filters the list.
+- **Slot management (`SlotManager` + `SlotForm` + owner/admin slot pages)** — shared
+  owner/admin slot dashboard at `/dashboard/owner/slots` and `/dashboard/admin/slots`.
+  - Role-aware copy; admin sees every slot, owner only slots for own turfs.
+  - Collapsible **Create slot** panel (`SlotForm`): turf select (loaded through
+    `GET /api/turfs/manage`), date, start/end times (defaulting to the selected turf's
+    opening hour and one hour later), optional price (blank = use turf's hourly price) and
+    status (`available` / `blocked`). Client validation mirrors server rules (valid
+    date, `endTime > startTime`, within turf hours, non-negative price) and server field
+    errors map back to inputs; `409` overlaps show the conflict message clearly.
+  - URL-driven filters (turf, date, status), pagination, and slot cards grouped/displayed
+    with date, time window, turf, price and status badge.
+  - **Inline edit** (`SlotEditForm`) for non-booked slots, **Block/Unblock** quick
+    action, and **Delete** behind a `ConfirmDialog`. Booked or actively-booked slots are
+    visibly locked (no edit/delete), with a link to the filtered bookings list for that
+    turf; slots with booking history show the server's `409` explanation on delete.
+  - Loading (skeletons), empty (no slots yet vs no matches) and error states are
+    separate; session-ending errors clear the local session.
+- **Shared booking UI** — `BookingStatusBadge` renders status pills using literal
+  Tailwind class strings (so the classes are generated), `BookingStates` provides
+  booking list/detail/slot/slot-manager skeletons and empty/error blocks, and
+  `ConfirmDialog` gained configurable labels, busy state and inline error support for
+  cancel/approve/reject/complete/delete confirmations.
+
 ### API client & CSRF
 
 `src/lib/api.ts` is a small `fetch` wrapper:
@@ -1819,27 +1903,32 @@ explanatory hint, so email/password login always works.
 
 ### Landing page
 
-The Stage 1 landing page is preserved and updated for Stage 3:
+The Stage 1 landing page is preserved and updated for Stage 4:
 
 1. **Sticky, auth-aware navbar** — logo, **Browse turfs** link (`/turfs`), section links,
    and **Log in** / **Get started** for guests or **Dashboard** when signed in (also in
    the mobile menu).
-2. **Hero** — headline, Stage 3 directory copy, **Browse turfs** and **For owners** CTAs,
-   and SVG pitch preview.
+2. **Hero** — headline, Stage 4 copy (pick an open slot, send a request, owner confirms;
+   online payments up next), highlights ("Verified turf listings", "Live slot
+   availability", "Owner approval on every booking"), **Browse turfs** and **For owners**
+   CTAs, and SVG pitch preview.
 3. **Sports marquee** — scrolling green ticker (disabled for reduced motion).
-4. **How it works**, **Features**, **Roles**, **For turf owners** — updated for the live
-   directory and owner/admin management, with bookings/payments clearly marked as next.
-5. **FAQ** — native `<details>` accordion with five Stage 3 answers.
+4. **How it works**, **Features**, **Roles**, **For turf owners** — updated for live slot
+   availability, booking requests and owner approvals; **Features** now includes "Live
+   slots & booking requests", and online payments are clearly marked as the next phase.
+5. **FAQ** — native `<details>` accordion with Stage 4 answers (how bookings work, slot
+   rules, what owners and admins can do, stage roadmap, payments later).
 6. **Get started** — build roadmap: Stage 1 Foundation **live**, Stage 2 Accounts &
-   Access **live**, Stage 3 Turfs & Directory **live**, Stage 4 Bookings & Payments **up
-   next**, plus CTAs to create an account and browse turfs.
-7. **Footer** — brand, links to `/turfs`, `/dashboard/owner`, `/register`, owner links,
-   and stage status "Stage 3 · Turf management live".
+   Access **live**, Stage 3 Turfs & Directory **live**, Stage 4 Slots & Bookings **live**
+   ("online payments next"), plus CTAs to create an account and browse turfs.
+7. **Footer** — brand copy, links to `/turfs`, `/dashboard/owner`, `/register`, owner
+   links, and stage status "Stage 4 · Slots & bookings live".
 
 Design tokens and fonts are unchanged from Stage 1 (navy/pitch green palette defined in
 `client/src/app/globals.css` under `@theme`; Barlow Condensed display, Geist body, Geist
 Mono labels). `src/lib/ui.ts` centralizes the shared button class strings used across the
-turf pages.
+turf, slot and booking pages. Dashboard content (`DashboardShell`, `RoleDashboard`,
+`RoleDashboard` API copy) is updated for Stage 4 role actions and navigation.
 
 ---
 
@@ -1852,9 +1941,15 @@ Request
       ├── /api/health    → health module
       ├── /api/auth      → auth module (rate limit → Zod validation → controller → service → MongoDB)
       ├── /api/dashboard → verifyToken → checkBlocked → authorizeRoles(...) → controller
-      └── /api/turfs     → public GETs (active only)
-                         → management routes: verifyToken → checkBlocked → authorizeRoles("owner", "admin")
-                           → Zod validation (body / params / query) → controller → service → MongoDB
+      ├── /api/turfs     → public GETs (active only) + GET /:id/slots (public availability)
+      │                  → management routes: verifyToken → checkBlocked → authorizeRoles("owner", "admin")
+      │                    → Zod validation (body / params / query) → controller → service → MongoDB
+      ├── /api/slots     → public GET /:id
+      │                  → /manage, /manage/:id, POST /, PATCH /:id, DELETE /:id:
+      │                    verifyToken → checkBlocked → authorizeRoles("owner", "admin") → Zod → controller → service
+      └── /api/bookings  → POST / (player only), GET /, GET /:id, PATCH /:id/cancel (signed-in)
+                         → /manage, /manage/:id, PATCH /:id/approve|reject|complete:
+                           verifyToken → checkBlocked → authorizeRoles("owner", "admin") → Zod → controller → service
   → success: { success: true, message, data }
   → unknown route: notFoundHandler (404)
   → thrown error: errorHandler (AppError | Zod | Mongoose | duplicate key | 500)
@@ -1863,24 +1958,40 @@ Request
 - **`config/`** — environment validation (`env.ts`), database lifecycle (`database.ts`)
   and Google token verification (`google.ts`).
 - **`constants/`** — shared enums (`USER_ROLES`, `USER_STATUSES`, `SPORTS`,
-  `TURF_SORT_OPTIONS`, `TURF_STATUS_FILTERS`, `BOOKING_STATUSES`, …) used by models and
-  validators.
-- **`models/`** — Mongoose schemas. `User` hides secrets by default; `Turf` is exposed
-  through the turf module; `Slot`, `Booking` and `Payment` are ready for Stage 4.
+  `TURF_SORT_OPTIONS`, `TURF_STATUS_FILTERS`, `SLOT_STATUSES`, `BOOKING_STATUSES`,
+  `ACTIVE_BOOKING_STATUSES`, `BOOKING_CURRENCY`, `PAYMENT_STATUSES`, …) used by models
+  and validators.
+- **`models/`** — Mongoose schemas. `User` hides secrets by default; `Turf`, `Slot` and
+  `Booking` are exposed through their modules; `Payment` is ready for the payments stage.
 - **`middleware/`** — `csrfProtection` (global on `/api`), `authRateLimiter`,
   `verifyToken` (JWT → fresh DB user), `checkBlocked`, `authorizeRoles`,
   `validateRequest` (body, params and query; parsed query is stored on
   `res.locals.query` because Express 5 `req.query` is read-only) and the central
   `errorHandler`.
 - **`modules/<feature>/`** — each feature owns its routes, controller, service and
-  validation. Stage 3 has `auth`, `turfs` and `dashboard` modules alongside `health`.
-  `turf.routes.ts` registers the static `/manage` routes before `/:id` so `manage` is
-  never treated as a turf id.
-- **`utils/`** — `AppError`, cookie helpers, JWT helpers, bcrypt helpers, duration
-  parsing, `toPublicUser` and `toPublicTurf`.
+  validation. Stage 4 has `auth`, `turfs`, `slots`, `bookings` and `dashboard` modules
+  alongside `health`. `turf.routes.ts`, `slot.routes.ts` and `booking.routes.ts` register
+  static `/manage` routes before `/:id` so `manage` is never treated as a resource id,
+  and the public turf-slot route is registered last in `turf.routes.ts`.
+- **`slot.service.ts`** — validates turf ownership, past dates (IST), opening-hours
+  bounds, ordering and overlaps (`startTime < newEnd && endTime > newStart`); maps the
+  unique-index duplicate-key error to a friendly `409`; locks booked slots from edits and
+  blocks deletion when booking history exists.
+- **`booking.service.ts`** — loads the slot/turf, enforces active turf, future date and
+  `available` status, reserves the slot atomically (matching every expected slot field),
+  creates the booking inside `runInTransaction`, computes `totalAmount`/`INR` on the
+  server, exposes scoped list queries with `$group` summary counts, and performs every
+  transition with a conditional `findOneAndUpdate` on the expected current status.
+- **`utils/`** — `AppError`, `bookingTime` (`parseDateOnly`, `formatDateOnly`,
+  `todayDateOnly`, `isPastDateOnly` — IST calendar rules), cookie helpers, JWT helpers,
+  bcrypt helpers, duration parsing, `toPublicUser`, `toPublicTurf`, `toPublicSlot`,
+  `toPublicBooking`, and `transaction.ts` (`runInTransaction`, which detects replica-set/
+  sharded support via `hello` and falls back to no session on standalone MongoDB).
 - **`scripts/seed.ts`** — CLI seed script; run via `npm run seed`. It upserts the demo
   users and demo turfs with `findOne` + `save`/`create` so full document validation runs
-  (the `closeTime > openTime` rule needs the document).
+  (the `closeTime > openTime` rule needs the document), then inserts upcoming demo slots
+  for the active demo turfs using `updateOne` with `$setOnInsert` keyed by
+  `{ turf, date, startTime }` so existing/booked slots are never overwritten.
 - **`app.ts`** — builds the Express app (exported for tests without listening).
 - **`server.ts`** — runtime entry point: connect DB, listen, handle `SIGINT`/`SIGTERM`.
 
