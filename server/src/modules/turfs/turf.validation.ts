@@ -5,6 +5,7 @@ import {
   TURF_SORT_OPTIONS,
   TURF_STATUS_FILTERS,
 } from "../../constants/turf.js";
+import { DATE_ONLY_PATTERN, parseDateOnly } from "../../utils/bookingTime.js";
 
 export const MAX_TURF_PRICE = 1_000_000;
 export const MAX_TURF_AMENITIES = 30;
@@ -232,6 +233,19 @@ const sharedListQueryFields = {
   ),
   minPrice: optionalQueryNumber("minPrice"),
   maxPrice: optionalQueryNumber("maxPrice"),
+  /** Availability filter: only turfs with a bookable slot on this date. */
+  availableOn: z.preprocess(
+    emptyToUndefined,
+    z
+      .string({ error: "availableOn must be text" })
+      .trim()
+      .regex(DATE_ONLY_PATTERN, "availableOn must use YYYY-MM-DD format")
+      .refine(
+        (value) => parseDateOnly(value) !== null,
+        "availableOn is not a valid calendar date",
+      )
+      .optional(),
+  ),
   sort: z.preprocess(
     emptyToUndefined,
     z

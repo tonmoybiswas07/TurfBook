@@ -3,8 +3,10 @@ import type {
   TurfSort,
   TurfStatusFilter,
 } from "../../constants/turf.js";
+import { Slot } from "../../models/Slot.js";
 import { Turf, type ITurf, type TurfDocument } from "../../models/Turf.js";
 import { AppError } from "../../utils/AppError.js";
+import { isPastDateOnly, parseDateOnly } from "../../utils/bookingTime.js";
 import {
   getTurfOwnerId,
   toPublicTurf,
@@ -132,11 +134,37 @@ function buildListFilter(
   return filter;
 }
 
+/**
+ * `availableOn` narrows the list to turfs with at least one bookable
+ * (`available`) slot on that date. Past dates can never be booked — the
+ * public slot listing treats them the same way — so they match nothing
+ * instead of returning an error.
+ */
+async function applyAvailabilityFilter(
+  filter: QueryFilter<ITurf>,
+  availableOn: string | undefined,
+): Promise<void> {
+  if (!availableOn) return;
+
+  const date = parseDateOnly(availableOn);
+  if (!date || isPastDateOnly(date)) {
+    filter._id = { $in: [] };
+    return;
+  }
+
+  const turfIds = await Slot.distinct("turf", {
+    date,
+    status: "available",
+  });
+  filter._id = { $in: turfIds };
+}
+
 async function listTurfs(
   query: ListQuery,
   scope: ListScope,
 ): Promise<TurfListResult> {
   const filter = buildListFilter(query, scope);
+  await applyAvailabilityFilter(filter, query.availableOn);
   const skip = (query.page - 1) * query.limit;
 
   // Run the page query and total count together for one consistent response.

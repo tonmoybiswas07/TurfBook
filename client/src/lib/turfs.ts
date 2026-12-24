@@ -237,6 +237,8 @@ export interface TurfFiltersState {
   sport: "" | Sport;
   minPrice: string;
   maxPrice: string;
+  /** Empty string means "any date"; otherwise YYYY-MM-DD with free slots. */
+  availableOn: string;
   sort: TurfSort;
   page: number;
   status: TurfStatusFilter;
@@ -249,10 +251,20 @@ export function createDefaultFilters(): TurfFiltersState {
     sport: "",
     minPrice: "",
     maxPrice: "",
+    availableOn: "",
     sort: DEFAULT_TURF_SORT,
     page: 1,
     status: DEFAULT_TURF_STATUS,
   };
+}
+
+/** True for a real calendar day in YYYY-MM-DD form (UTC round-trip check). */
+function isValidDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 }
 
 /** Reads the URL query string into valid filter values, ignoring junk. */
@@ -269,6 +281,9 @@ export function parseTurfFilters(
     const raw = (params.get(key) ?? "").trim();
     return isValidPriceText(raw) ? raw : "";
   };
+
+  const availableOnRaw = (params.get("availableOn") ?? "").trim();
+  const availableOn = isValidDateKey(availableOnRaw) ? availableOnRaw : "";
 
   const sortParam = params.get("sort");
   const sort = isTurfSort(sortParam) ? sortParam : DEFAULT_TURF_SORT;
@@ -289,6 +304,7 @@ export function parseTurfFilters(
     sport,
     minPrice: readPrice("minPrice"),
     maxPrice: readPrice("maxPrice"),
+    availableOn,
     sort,
     page,
     status,
@@ -314,6 +330,7 @@ export function filtersToSearchParams(
   if (filters.sport) params.set("sport", filters.sport);
   if (minPrice) params.set("minPrice", minPrice);
   if (maxPrice) params.set("maxPrice", maxPrice);
+  if (filters.availableOn) params.set("availableOn", filters.availableOn);
   if (filters.sort !== DEFAULT_TURF_SORT) params.set("sort", filters.sort);
   if (includeStatus && filters.status !== DEFAULT_TURF_STATUS) {
     params.set("status", filters.status);
@@ -349,6 +366,7 @@ export function countActiveFilters(filters: TurfFiltersState): number {
   if (filters.sport) count += 1;
   if (filters.minPrice.trim()) count += 1;
   if (filters.maxPrice.trim()) count += 1;
+  if (filters.availableOn) count += 1;
   return count;
 }
 
