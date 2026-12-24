@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { AdminPanel } from "@/components/dashboard/AdminPanel";
+import { OwnerPanel } from "@/components/dashboard/OwnerPanel";
+import { PlayerPanel } from "@/components/dashboard/PlayerPanel";
 import {
   AlertCircleIcon,
   ArrowRightIcon,
@@ -11,17 +14,23 @@ import {
   LayoutDashboardIcon,
   ShieldCheckIcon,
 } from "@/components/ui/Icons";
-import { ApiError, apiRequest } from "@/lib/api";
-import { ROLE_LABELS, type AuthUser, type UserRole } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
+import { ROLE_LABELS, type UserRole } from "@/lib/auth";
+import {
+  getAdminDashboard,
+  getOwnerDashboard,
+  getPlayerDashboard,
+  type AdminDashboardData,
+  type OwnerDashboardData,
+  type PlayerDashboardData,
+} from "@/lib/dashboard";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
-interface DashboardData {
-  role: UserRole;
-  title: string;
-  message: string;
-  upcoming: string[];
-  user: AuthUser;
-}
+/** The three dashboard payloads, narrowed by their literal `role` field. */
+type DashboardData =
+  | PlayerDashboardData
+  | OwnerDashboardData
+  | AdminDashboardData;
 
 const ROLE_ICONS: Record<UserRole, typeof CalendarCheckIcon> = {
   player: CalendarCheckIcon,
@@ -51,9 +60,9 @@ const ROLE_ACTIONS: Record<
     subtitle: "Your turfs, slots and booking requests are live.",
   },
   admin: {
-    primary: { label: "All bookings", href: "/dashboard/admin/bookings" },
-    secondary: { label: "Manage slots", href: "/dashboard/admin/slots" },
-    subtitle: "Full control over every turf, slot and booking.",
+    primary: { label: "Manage users", href: "/dashboard/admin/users" },
+    secondary: { label: "All bookings", href: "/dashboard/admin/bookings" },
+    subtitle: "Full control over every account, turf and booking.",
   },
 };
 
@@ -68,9 +77,10 @@ function formatMemberSince(value: string): string {
 }
 
 /**
- * Minimal placeholder dashboard for one role.
- * It calls GET /api/dashboard/<role>, which proves on the server that this
- * session is active and has the right role before showing anything.
+ * Role dashboard (Stage 6): fetches GET /api/dashboard/<role> — which
+ * re-checks the session and role server-side and counts every statistic
+ * from MongoDB — then renders the matching panel plus the shared
+ * "what you can do now" checklist and quick actions.
  */
 export function RoleDashboard({ role }: { role: UserRole }) {
   const { clearSession } = useAuth();
@@ -84,9 +94,15 @@ export function RoleDashboard({ role }: { role: UserRole }) {
 
     async function loadDashboard() {
       try {
-        const result = await apiRequest<DashboardData>(`/api/dashboard/${role}`, {
-          signal: controller.signal,
-        });
+        // Each loader calls its own endpoint; the server still verifies the
+        // role, so a mismatch can never show another role's numbers.
+        const result =
+          role === "player"
+            ? await getPlayerDashboard(controller.signal)
+            : role === "owner"
+              ? await getOwnerDashboard(controller.signal)
+              : await getAdminDashboard(controller.signal);
+
         if (controller.signal.aborted) return;
         setData(result);
         setError(null);
@@ -124,6 +140,14 @@ export function RoleDashboard({ role }: { role: UserRole }) {
       <div role="status" aria-live="polite" className="space-y-6">
         <div className="h-6 w-44 animate-pulse rounded-full bg-white/10" />
         <div className="h-12 w-80 max-w-full animate-pulse rounded-2xl bg-white/10" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-24 animate-pulse rounded-2xl border border-white/10 bg-navy-900/60"
+            />
+          ))}
+        </div>
         <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
           <div className="h-72 animate-pulse rounded-3xl border border-white/10 bg-navy-900/60" />
           <div className="h-72 animate-pulse rounded-3xl border border-white/10 bg-navy-900/60" />
@@ -166,7 +190,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-3.5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-pitch-300 uppercase">
             <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-            Stage 5 · {ROLE_LABELS[role]} workspace
+            Stage 6 · {ROLE_LABELS[role]} workspace
           </p>
           <h1 className="mt-4 font-display text-4xl leading-none font-extrabold tracking-tight text-white uppercase sm:text-5xl">
             {data.title}
@@ -185,6 +209,15 @@ export function RoleDashboard({ role }: { role: UserRole }) {
           </p>
         </div>
       </header>
+
+      {/* The statistics, charts and recent lists for this role. */}
+      {data.role === "player" ? (
+        <PlayerPanel data={data} />
+      ) : data.role === "owner" ? (
+        <OwnerPanel data={data} />
+      ) : (
+        <AdminPanel data={data} />
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="rounded-3xl border border-white/[0.08] bg-navy-900/70 p-6 sm:p-8">
@@ -278,7 +311,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
             <p className="mt-3 text-sm leading-relaxed text-mist-300">
               You are signed in with an HttpOnly cookie that page scripts cannot
               read. Your role and account status are checked by the API on every
-              request.
+              request, and every number above is counted from MongoDB live.
             </p>
           </section>
         </aside>

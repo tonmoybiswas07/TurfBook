@@ -1,5 +1,12 @@
 import type { Request, RequestHandler, Response } from "express";
 import type { UserRole } from "../../constants/user.js";
+import { AppError } from "../../utils/AppError.js";
+import type { PublicUser } from "../../utils/publicUser.js";
+import {
+  getAdminDashboard,
+  getOwnerDashboard,
+  getPlayerDashboard,
+} from "./dashboard.service.js";
 
 interface DashboardContent {
   title: string;
@@ -8,15 +15,15 @@ interface DashboardContent {
 }
 
 /**
- * Role-specific dashboard summary. `upcoming` lists what the role can do
- * right now (Stage 5: turf directory, slots, bookings and online payments).
- * Owner payouts and admin user controls arrive in a later phase.
+ * Role-specific dashboard copy. The numbers shown under it are never
+ * hardcoded: every stat is counted from MongoDB when the request arrives
+ * (Stage 6).
  */
 const DASHBOARD_CONTENT: Record<UserRole, DashboardContent> = {
   player: {
     title: "Player dashboard",
     message:
-      "Browse verified turfs, pick an open slot and send a booking request, then pay online securely with Stripe. Track approvals and your payment history from the dashboard.",
+      "Browse verified turfs, pick an open slot and send a booking request, then pay online securely with Stripe. Your booking and payment totals below come straight from the database.",
     upcoming: [
       "Search the public turf directory",
       "Choose an open slot and send a booking request",
@@ -26,7 +33,7 @@ const DASHBOARD_CONTENT: Record<UserRole, DashboardContent> = {
   owner: {
     title: "Owner dashboard",
     message:
-      "Create and manage your venues, publish hourly slots and review booking requests from one place. Players pay online through Stripe Checkout. Payouts arrive in a later phase.",
+      "Create and manage your venues, publish hourly slots and review booking requests from one place. Earnings below only count payments that Stripe confirmed.",
     upcoming: [
       "Add and publish your turfs",
       "Create, edit, block or remove hourly slots",
@@ -36,20 +43,38 @@ const DASHBOARD_CONTENT: Record<UserRole, DashboardContent> = {
   admin: {
     title: "Admin dashboard",
     message:
-      "Oversee every turf, slot, booking and Stripe payment on TurfBook from one place. User management controls arrive in a later phase.",
+      "Oversee every user, turf, booking and confirmed payment on TurfBook from one place, and manage who can use the platform.",
     upcoming: [
-      "Review and manage every turf",
-      "Manage hourly slots for any venue",
-      "Approve, reject, cancel or complete any booking",
-      "Audit every payment record in the payments dashboard",
+      "Search, promote or block user accounts",
+      "Review and manage every turf, slot and booking",
+      "Audit payment records and platform revenue",
     ],
   },
 };
 
-/** Builds the handler for one role's placeholder dashboard endpoint. */
-function createDashboardHandler(role: UserRole): RequestHandler {
-  return (req: Request, res: Response): void => {
+/** The logged-in user attached by `verifyToken`. */
+function requireUser(req: Request): PublicUser {
+  if (!req.user) {
+    throw new AppError(401, "You are not logged in. Please log in to continue.");
+  }
+  return req.user;
+}
+
+/**
+ * Builds the handler for one role's dashboard endpoint: it re-checks the
+ * session, loads that role's statistics from MongoDB and returns them with
+ * the static copy.
+ */
+function createDashboardHandler<TStats, TRecent>(
+  role: UserRole,
+  load: (
+    user: PublicUser,
+  ) => Promise<{ stats: TStats; recent: TRecent }>,
+): RequestHandler {
+  return async (req: Request, res: Response): Promise<void> => {
+    const user = requireUser(req);
     const content = DASHBOARD_CONTENT[role];
+    const { stats, recent } = await load(user);
 
     res.status(200).json({
       success: true,
@@ -57,12 +82,23 @@ function createDashboardHandler(role: UserRole): RequestHandler {
       data: {
         role,
         ...content,
-        user: req.user,
+        user,
+        stats,
+        recent,
       },
     });
   };
 }
 
-export const playerDashboard = createDashboardHandler("player");
-export const ownerDashboard = createDashboardHandler("owner");
-export const adminDashboard = createDashboardHandler("admin");
+export const playerDashboard = createDashboardHandler(
+  "player",
+  getPlayerDashboard,
+);
+export const ownerDashboard = createDashboardHandler(
+  "owner",
+  getOwnerDashboard,
+);
+export const adminDashboard = createDashboardHandler(
+  "admin",
+  getAdminDashboard,
+);

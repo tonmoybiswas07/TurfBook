@@ -30,7 +30,7 @@ export function Footer() {
             </p>
             <p className="mt-5 inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-pitch-400 uppercase">
               <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-              Stage 5 · Bookings &amp; test payments live
+              Stage 6 · Role dashboards &amp; admin management live
             </p>
           </div>
 

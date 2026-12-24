@@ -55,6 +55,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       : user.role === "admin"
         ? [
             { label: "Overview", href: basePath },
+            { label: "Users", href: `${basePath}/users` },
             { label: "Manage turfs", href: `${basePath}/turfs` },
             { label: "Slots", href: `${basePath}/slots` },
             { label: "All bookings", href: `${basePath}/bookings` },
@@ -158,8 +159,8 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.06] px-5 py-5 text-center text-xs text-mist-400">
-        TurfBook · Stage 5 — slot management, bookings and Stripe test payments
-        are live.
+        TurfBook · Stage 6 — role dashboards, live statistics and admin user
+        management.
       </footer>
     </div>
   );

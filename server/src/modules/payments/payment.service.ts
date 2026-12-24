@@ -387,6 +387,20 @@ export async function getBookingPayment(
   return payment ? toPublicPayment(payment) : null;
 }
 
+/**
+ * The newest payment records, fully populated — used by the admin dashboard
+ * "recent activity" list (Stage 6).
+ */
+export async function getRecentPayments(limit = 5): Promise<PublicPayment[]> {
+  const payments = await Payment.find({})
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .populate(POPULATE_BOOKING)
+    .populate(POPULATE_USER);
+
+  return payments.map(toPublicPayment);
+}
+
 // ---------------------------------------------------------------------------
 // Webhook verification (Stripe → server)
 // ---------------------------------------------------------------------------

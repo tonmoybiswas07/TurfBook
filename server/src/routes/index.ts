@@ -6,6 +6,7 @@ import { healthRouter } from "../modules/health/health.routes.js";
 import { paymentRouter } from "../modules/payments/payment.routes.js";
 import { slotRouter } from "../modules/slots/slot.routes.js";
 import { turfRouter } from "../modules/turfs/turf.routes.js";
+import { userRouter } from "../modules/users/user.routes.js";
 
 /**
  * Central API router. Every feature module gets mounted here under `/api`.
@@ -21,3 +22,4 @@ apiRouter.use("/turfs", turfRouter);
 apiRouter.use("/slots", slotRouter);
 apiRouter.use("/bookings", bookingRouter);
 apiRouter.use("/payments", paymentRouter);
+apiRouter.use("/users", userRouter);

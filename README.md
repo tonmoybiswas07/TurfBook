@@ -5,18 +5,23 @@
 TurfBook is a sports turf booking platform for **players**, **turf owners** and **admins**.
 The repository currently contains **Stage 1 — Foundation**, **Stage 2 — Database Models &
 Authentication**, **Stage 3 — Turf Management & Full CRUD**, **Stage 4 — Slot Management
-& Booking System** and **Stage 5 — Stripe Payments (test mode)**:
+& Booking System**, **Stage 5 — Stripe Payments (test mode)** and **Stage 6 — Role
+Dashboards & Admin Management**:
 
 - a modular Express 5 + MongoDB API with health checks, five Mongoose models, full
   email/password + Google authentication, complete turf CRUD with server-side search,
   filters, sorting and pagination, hourly slot management plus an owner-approved
-  booking lifecycle with overlap and double-booking protection, and webhook-verified
-  Stripe Checkout payments;
+  booking lifecycle with overlap and double-booking protection, webhook-verified
+  Stripe Checkout payments, live MongoDB dashboard statistics and an admin-only
+  user-management API;
 - a responsive Next.js 16 landing page, login/registration, role-protected dashboards, a
   public turf directory with detailed venue pages, owner/admin turf management and slot
   management, a public slot picker and booking confirmation page, player **My bookings**,
   owner/admin booking-request queues with approve/reject/cancel/complete actions, and
-  **Pay now** + payment history pages for players and admins.
+  **Pay now** + payment history pages for players and admins;
+- three role dashboards with real statistics, charts and recent activity, plus an admin
+  user-management table with server-side search, filters, pagination, role changes and
+  block/unblock controls.
 
 > Payments run in Stripe **test mode** (no real money). The server holds the secret keys,
 > verifies every webhook signature on the raw body, and only a verified Stripe event can
@@ -39,6 +44,7 @@ Authentication**, **Stage 3 — Turf Management & Full CRUD**, **Stage 4 — Slo
 | Lint / types       | ESLint (flat config), `tsc --noEmit`                                        |
 | Bookings (Stage 4) | Atomic conditional slot reservation, optional MongoDB transactions, IST date rules |
 | Payments (Stage 5) | Stripe Checkout in test mode, signature-verified webhooks, idempotent payment records |
+| Dashboards (Stage 6) | MongoDB aggregations for live stats, SVG/CSS charts, admin user management |
 
 The project root (`TurfBook/`) plays the role of `turfbook/` from the brief and contains
 two independent apps: `client/` and `server/`.
@@ -219,13 +225,62 @@ two independent apps: `client/` and `server/`.
   mismatch, expired checkout, unknown events and payment history scoping (17 new
   tests; 116 total).
 
+### Included in Stage 6 — Role Dashboards & Admin Management
+
+- **Live dashboard statistics**: `GET /api/dashboard/:role` now returns `stats` and
+  `recent` alongside the existing `role`/`title`/`message`/`upcoming`/`user` fields.
+  Every number is counted by MongoDB aggregations when the request arrives — no
+  hardcoded totals and nothing computed or cached in the browser.
+  - **Player** — total/pending/approved/completed bookings, total amount paid
+    (only payments Stripe confirmed as `paid`) and the five most recent bookings.
+  - **Owner** — total turfs, total bookings, pending requests, approved/completed,
+    total verified earnings (paid payments for bookings on the owner's turfs) and
+    recent booking requests with the player's name.
+  - **Admin** — total users/players/owners/turfs/bookings, pending/approved/completed
+    bookings, total successful payments, total revenue, plus recent users, bookings
+    and payments.
+- **Admin user management API** (`/api/users/manage*`, all admin-only behind
+  `verifyToken → checkBlocked → authorizeRoles("admin")`):
+  - `GET /api/users/manage` — server-side search (name/email), role and status
+    filters, 1-based pagination and a `summary` (totals per role plus active/blocked)
+    that honours the search but not the role/status filters;
+  - `GET /api/users/manage/:id` — one account's safe profile with `bookingCount` and
+    `turfCount` (never password hashes, `googleId` or other secrets);
+  - `PATCH /api/users/manage/:id/role` — change a role; an admin can never change
+    their own role (`409`) and a no-op change is rejected (`409`);
+  - `PATCH /api/users/manage/:id/status` — block or unblock; an admin can never block
+    themselves (`409`), blocking ends the target's sessions immediately (every check
+    reads MongoDB), and a no-op change is rejected (`409`).
+  - Every mutation is logged server-side as
+    `[admin] <ISO timestamp> <actor email> <action>` for an audit trail.
+- **Role dashboards (UI)** — `RoleDashboard` fetches the matching endpoint, narrows on
+  the payload's literal `role` and renders the Stage 6 panel for that role: `StatCard`
+  grids, dependency-free SVG/CSS charts (`BarChart`, `DonutChart`), recent-activity
+  lists, a combined **What you can do now** checklist with role quick actions, an
+  account summary and a session-security note. Loading skeletons, error/retry states
+  and empty states are included.
+- **Admin user management (UI)** — `/dashboard/admin/users` (`UserManager`): summary
+  chips (all/players/owners/admins/active/blocked), search + role/status filters
+  stored in the URL, server-side pagination, a responsive table with a per-row role
+  dropdown, Block/Unblock and a read-only **Details** dialog. Role changes and
+  block/unblock go through confirmation dialogs (role change includes an inline role
+  select), the signed-in admin's own row is disabled and labelled **You**, and 409/404
+  responses refresh the list so it always shows the real state.
+- **Navigation** — the admin dashboard shell gained a **Users** link; the dashboard
+  footer and landing copy were updated for Stage 6.
+- **Automated backend tests**: `dashboards.test.ts` (10 tests — role-scoped dashboard
+  access, every statistic computed from seeded MongoDB data, revenue/earnings only
+  from `paid` payments, recent-list scoping and shapes) and `admin.users.test.ts`
+  (16 tests — list/search/filter/pagination/summary, detail safety, role changes,
+  block/unblock, self-protection `409`s, no-op `409`s, CSRF, guests/players/owners
+  blocked from the API and registration never creating admins). 26 new tests; 142
+  total.
+
 ### Not included (by design)
 
 - No live Stripe keys, real money movement, refunds or owner payouts — Stage 5 runs in
   Stripe **test mode** only, and the server refuses `sk_live_…`/`rk_live_…` keys.
 - No password reset, email verification, refresh tokens or account settings pages.
-- No admin user-management screens yet; admins manage turfs, slots, bookings and can
-  review every payment record.
 - No recurring slot generation or bulk slot creation UI — owners create slots one at a time.
 - No image upload/storage service; owners paste optional http(s) image URLs and broken
   or missing images fall back to a branded placeholder.
@@ -248,6 +303,9 @@ TurfBook/
 │   │   │   │   └── register/page.tsx    # /register
 │   │   │   ├── (public)/
 │   │   │   │   ├── layout.tsx           # Navbar (Suspense) + Footer for public pages
+│   │   │   │   ├── payments/
+│   │   │   │   │   ├── success/page.tsx # Stripe return: paid / confirming / failed
+│   │   │   │   │   └── cancelled/page.tsx # Stripe return: nothing charged
 │   │   │   │   └── turfs/
 │   │   │   │       ├── page.tsx         # /turfs directory (Suspense boundary)
 │   │   │   │       └── [id]/
@@ -258,6 +316,7 @@ TurfBook/
 │   │   │   │   ├── page.tsx             # Redirects to the user's role dashboard
 │   │   │   │   ├── player/
 │   │   │   │   │   ├── page.tsx         # Player dashboard overview
+│   │   │   │   │   ├── payments/page.tsx # Own payment history
 │   │   │   │   │   └── bookings/
 │   │   │   │   │       ├── page.tsx     # My bookings (filters, cancel dialog)
 │   │   │   │   │       └── [id]/page.tsx # Booking details
@@ -273,6 +332,8 @@ TurfBook/
 │   │   │   │   │       └── [id]/page.tsx # Booking request details + actions
 │   │   │   │   └── admin/
 │   │   │   │       ├── page.tsx         # Admin dashboard overview
+│   │   │   │       ├── users/page.tsx   # Manage users: search, roles, block/unblock (Stage 6)
+│   │   │   │       ├── payments/page.tsx # Every payment record
 │   │   │   │       ├── turfs/
 │   │   │   │       │   ├── page.tsx     # Manage every turf
 │   │   │   │       │   ├── new/page.tsx
@@ -307,12 +368,24 @@ TurfBook/
 │   │   │   │   ├── SlotForm.tsx         # Create slot form + inline SlotEditForm
 │   │   │   │   └── SlotManager.tsx      # Owner/admin slot dashboard (create/edit/block/delete)
 │   │   │   ├── dashboard/
+│   │   │   │   ├── AdminPanel.tsx       # Admin stats, charts and recent feeds (Stage 6)
+│   │   │   │   ├── Charts.tsx           # Dependency-free SVG bar + donut charts
 │   │   │   │   ├── DashboardShell.tsx   # Protected header, section nav, user badge, logout
-│   │   │   │   └── RoleDashboard.tsx    # API-hydrated role overview + stage CTAs
+│   │   │   │   ├── OwnerPanel.tsx       # Owner stats, earnings and recent requests
+│   │   │   │   ├── PlayerPanel.tsx      # Player booking stats and recent bookings
+│   │   │   │   ├── RecentLists.tsx      # Recent booking / user / payment feeds
+│   │   │   │   ├── RoleDashboard.tsx    # Fetches by role, narrows payload, quick actions
+│   │   │   │   ├── Section.tsx          # Panel section heading shell
+│   │   │   │   └── StatCard.tsx         # Stat card + responsive stat grid
 │   │   │   ├── landing/                 # Hero, how it works, features, roles, FAQ, roadmap
 │   │   │   ├── layout/
 │   │   │   │   ├── Footer.tsx
 │   │   │   │   └── Navbar.tsx           # Auth-aware sticky navbar + mobile menu + fallback
+│   │   │   ├── payments/
+│   │   │   │   ├── PaymentHistory.tsx    # Shared player/admin history (URL filters)
+│   │   │   │   ├── PaymentPanel.tsx      # Pay now button + payment status on a booking
+│   │   │   │   ├── PaymentResult.tsx     # /payments/success + /payments/cancelled states
+│   │   │   │   └── PaymentStatusBadge.tsx # Status pills with literal Tailwind classes
 │   │   │   ├── turfs/
 │   │   │   │   ├── ManagedTurfCard.tsx  # Owner/admin listing row with actions
 │   │   │   │   ├── Pagination.tsx       # Page links + result summary
@@ -325,6 +398,8 @@ TurfBook/
 │   │   │   │   ├── TurfImage.tsx        # Photo with branded fallback when missing/broken
 │   │   │   │   ├── TurfManager.tsx      # Owner/admin management list + delete dialog
 │   │   │   │   └── TurfStates.tsx       # Skeletons, empty states and error states
+│   │   │   ├── users/
+│   │   │   │   └── UserManager.tsx      # Admin table: search, filters, role/block dialogs (Stage 6)
 │   │   │   └── ui/
 │   │   │       ├── ConfirmDialog.tsx    # Accessible confirm dialog (delete/cancel/booking actions)
 │   │   │       ├── Fields.tsx           # SelectField and TextareaField primitives
@@ -335,9 +410,12 @@ TurfBook/
 │   │   │   ├── api.ts                   # fetch wrapper, CSRF header, typed ApiError
 │   │   │   ├── auth.ts                  # Role labels, safe redirect helpers
 │   │   │   ├── bookings.ts              # Slot/booking types, IST date helpers, filters, API calls
+│   │   │   ├── dashboard.ts             # Dashboard payload types, loaders, chart data (Stage 6)
+│   │   │   ├── payments.ts              # Payment types, status meta, formatters, API calls
 │   │   │   ├── turfForm.ts              # Form values, validation, payload, error mapping
 │   │   │   ├── turfs.ts                 # Turf types, limits, formatters, URL + API helpers
-│   │   │   └── ui.ts                    # Shared button class constants
+│   │   │   ├── ui.ts                    # Shared button class constants
+│   │   │   └── users.ts                 # User filters, URL helpers and admin API calls (Stage 6)
 │   │   └── types/
 │   │       └── google.d.ts              # Minimal Google Identity Services typings
 │   ├── .env.example                     # NEXT_PUBLIC_API_URL, NEXT_PUBLIC_GOOGLE_CLIENT_ID
@@ -363,11 +441,15 @@ TurfBook/
 │   │   │   ├── turfs.query.test.ts      # Search, filters, sort, pagination, scope
 │   │   │   ├── slots.test.ts            # Slot CRUD, overlaps, hours, public listing, locks
 │   │   │   ├── bookings.test.ts         # Booking creation, lifecycle, ownership, filters
-│   │   │   └── bookings.concurrency.test.ts # Parallel book/approve/reject race tests
+│   │   │   ├── bookings.concurrency.test.ts # Parallel book/approve/reject race tests
+│   │   │   ├── payments.test.ts         # Checkout, webhook, idempotency, permissions (Stage 5)
+│   │   │   ├── dashboards.test.ts       # Role dashboard stats, scoping, recent lists (Stage 6)
+│   │   │   └── admin.users.test.ts      # Admin user list, role change, block/unblock (Stage 6)
 │   │   ├── config/
 │   │   │   ├── database.ts              # Mongoose connect/disconnect + status helper
 │   │   │   ├── env.ts                   # dotenv + Zod validation of environment
-│   │   │   └── google.ts                # Server-side Google ID token verification
+│   │   │   ├── google.ts                # Server-side Google ID token verification
+│   │   │   └── stripe.ts                # Lazy Stripe client (test keys only) (Stage 5)
 │   │   ├── constants/                   # Shared enums: user roles/status, sports, statuses, sorts
 │   │   ├── middleware/
 │   │   │   ├── authRateLimiter.ts       # express-rate-limit for credential POSTs
@@ -392,8 +474,9 @@ TurfBook/
 │   │   │   │   ├── auth.service.ts      # Registration, login, Google account linking
 │   │   │   │   └── auth.validation.ts   # Strict Zod schemas
 │   │   │   ├── dashboard/
-│   │   │   │   ├── dashboard.controller.ts # Role overview payloads
-│   │   │   │   └── dashboard.routes.ts     # GET /api/dashboard/{player|owner|admin}
+│   │   │   │   ├── dashboard.controller.ts # Role overview HTTP handlers
+│   │   │   │   ├── dashboard.routes.ts     # GET /api/dashboard/{player|owner|admin}
+│   │   │   │   └── dashboard.service.ts    # MongoDB stats + recent lists (Stage 6)
 │   │   │   ├── turfs/
 │   │   │   │   ├── turf.controller.ts   # HTTP handlers for public + management routes
 │   │   │   │   ├── turf.routes.ts       # Route order, auth chain, validation wiring
@@ -409,12 +492,22 @@ TurfBook/
 │   │   │   │   ├── booking.routes.ts    # /api/bookings routes + role middleware chains
 │   │   │   │   ├── booking.service.ts   # Atomic reservation, lifecycle, scope, summaries
 │   │   │   │   └── booking.validation.ts # Strict `{ slotId }`, list query, id schemas
+│   │   │   ├── payments/
+│   │   │   │   ├── payment.controller.ts  # Checkout, history and webhook handlers
+│   │   │   │   ├── payment.routes.ts      # paymentRouter + stripeWebhookRouter
+│   │   │   │   ├── payment.service.ts     # Session reuse, webhook verification, summaries
+│   │   │   │   └── payment.validation.ts  # Strict checkout body, list query, id schemas
+│   │   │   ├── users/
+│   │   │   │   ├── user.controller.ts     # Admin list, detail, role and status handlers
+│   │   │   │   ├── user.routes.ts         # /api/users/manage* (admin-only chain)
+│   │   │   │   ├── user.service.ts        # Search, filters, pagination, role/status rules
+│   │   │   │   └── user.validation.ts     # Strict Zod query, body and params schemas
 │   │   │   └── health/
 │   │   │       ├── health.controller.ts
 │   │   │       ├── health.routes.ts
 │   │   │       └── health.service.ts
 │   │   ├── routes/
-│   │   │   └── index.ts                 # Mounts health, auth, dashboard, turfs, slots, bookings
+│   │   │   └── index.ts                 # Mounts health, auth, dashboard, turfs, slots, bookings, payments, users
 │   │   ├── scripts/
 │   │   │   └── seed.ts                  # Demo users + turfs + upcoming demo slots (idempotent)
 │   │   ├── types/
@@ -427,6 +520,7 @@ TurfBook/
 │   │   │   ├── jwt.ts                   # Sign/verify auth tokens
 │   │   │   ├── password.ts              # bcrypt hash/compare
 │   │   │   ├── publicBooking.ts         # Safe booking shape (player, turf, slot)
+│   │   │   ├── publicPayment.ts         # Safe payment shape + booking/user summaries
 │   │   │   ├── publicSlot.ts            # Safe slot shape + turf { id, name }
 │   │   │   ├── publicTurf.ts            # Safe turf + owner shape sent to clients
 │   │   │   ├── publicUser.ts            # Safe user shape sent to clients
@@ -728,7 +822,7 @@ paid by itself.
 | `npm run lint`      | Run ESLint                                                                   |
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`)                                |
 | `npm run seed`      | Create/update the demo accounts, four demo turfs and upcoming demo slots     |
-| `npm test`          | Build, then run all 99 backend tests against an in-memory MongoDB            |
+| `npm test`          | Build, then run all 142 backend tests against an in-memory MongoDB           |
 
 `npm test` downloads a MongoDB binary for `mongodb-memory-server` the first time it runs
 (cached under `~/.cache/mongodb-binaries`); no local MongoDB is required for tests.
@@ -905,6 +999,10 @@ Role-protected overview endpoints: `:role` is `player`, `owner` or `admin`. Each
 requires a valid session, an active account and **that exact role**; any other role gets
 `403` `"You do not have permission to access this resource."`.
 
+Every `stats` value is computed by MongoDB when the request arrives (counts and `$group`
+sums — never hardcoded), money fields only sum payments with `status: "paid"`, and each
+`recent` list is capped at **5 rows** ordered newest first.
+
 **`200 OK`** (example for `/api/dashboard/owner`):
 
 ```json
@@ -920,10 +1018,47 @@ requires a valid session, an active account and **that exact role**; any other r
       "Create, edit, block or remove hourly slots",
       "Approve, reject or complete player booking requests"
     ],
-    "user": { "id": "…", "name": "Demo Owner", "email": "owner@turfbook.dev", "role": "owner", "status": "active", "avatarUrl": null, "createdAt": "…" }
+    "user": { "id": "…", "name": "Demo Owner", "email": "owner@turfbook.dev", "role": "owner", "status": "active", "avatarUrl": null, "createdAt": "…" },
+    "stats": {
+      "totalTurfs": 4,
+      "totalBookings": 6,
+      "pendingRequests": 2,
+      "approvedBookings": 2,
+      "completedBookings": 1,
+      "totalEarnings": 2400
+    },
+    "recent": {
+      "bookings": [
+        {
+          "id": "…",
+          "status": "pending",
+          "paymentStatus": "unpaid",
+          "totalAmount": 600,
+          "currency": "INR",
+          "createdAt": "2026-12-24T09:00:00.000Z",
+          "turfName": "Greenfield Football Arena",
+          "slotDate": "2026-12-26",
+          "slotStartTime": "18:00",
+          "slotEndTime": "19:00",
+          "playerName": "Demo Player"
+        }
+      ]
+    }
   }
 }
 ```
+
+`stats` per role:
+
+| Role     | Fields                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `player` | `totalBookings`, `pendingBookings`, `approvedBookings`, `completedBookings`, `totalAmountPaid` (paid payments only)  |
+| `owner`  | `totalTurfs`, `totalBookings`, `pendingRequests`, `approvedBookings`, `completedBookings`, `totalEarnings`           |
+| `admin`  | `totalUsers`, `totalPlayers`, `totalOwners`, `totalTurfs`, `totalBookings`, `pendingBookings`, `approvedBookings`, `completedBookings`, `totalPayments`, `totalRevenue` |
+
+`recent` contains `bookings` for all three roles (`playerName` is `null` for players,
+filled in for owners/admins), plus `users` and `payments` (safe payment shape with
+booking/user summaries) for admins only.
 
 Other responses: `401` no/invalid/expired token, `403` blocked account or wrong role.
 
@@ -1686,6 +1821,97 @@ and the CSRF middleware so `req.body` is still the raw signed buffer.
 
 **`200 OK`** — `{ "success": true, "message": "Webhook processed", "data": { "handled": true, "message": "Payment recorded and booking updated." } }`
 
+### User management endpoints (Stage 6)
+
+All four endpoints are **admin-only**: `verifyToken → checkBlocked → authorizeRoles("admin")`
+runs before any validation or query, so guests get `401` and players/owners get `403`
+with the standard message. Roles and status are read fresh from MongoDB on every
+request, and mutation bodies are `z.strictObject` (unknown keys are `400`). Responses
+use the safe user shape (`toPublicUser`: `id`, `name`, `email`, `role`, `status`,
+`avatarUrl`, `createdAt`) — password hashes, `googleId` and other internals are never
+returned. Mutations are CSRF-protected (`X-CSRF-Token`).
+
+| Endpoint                          | Method | Body / query                                       | Success                         |
+| --------------------------------- | ------ | -------------------------------------------------- | ------------------------------- |
+| `/api/users/manage`               | `GET`  | `search`, `role`, `status`, `page`, `limit`        | `200` `data: { users, pagination, summary }` |
+| `/api/users/manage/:id`           | `GET`  | —                                                  | `200` `data: { user }`          |
+| `/api/users/manage/:id/role`      | `PATCH`| `{ "role": "player" \| "owner" \| "admin" }`       | `200` `data: { user }`          |
+| `/api/users/manage/:id/status`    | `PATCH`| `{ "status": "active" \| "blocked" }`              | `200` `data: { user }`          |
+
+#### `GET /api/users/manage`
+
+Server-side search, filtering and pagination over every account. Query schemas are
+strict: unknown or repeated scalar parameters return `400`.
+
+| Parameter | Values                                   | Default | Notes                                            |
+| --------- | ---------------------------------------- | ------- | ------------------------------------------------ |
+| `search`  | text, max 100 chars                      | —       | Matches `name` **or** `email`, case-insensitive; regex-escaped before querying |
+| `role`    | `all`, `player`, `owner`, `admin`        | `all`   | Anything else is a `400`                         |
+| `status`  | `all`, `active`, `blocked`               | `all`   | Anything else is a `400`                         |
+| `page`    | 1 … 100000                               | `1`     | Out-of-range pages return an empty `users` list  |
+| `limit`   | 1 … 50                                   | `10`    |                                                    |
+
+Rows are sorted newest first (`createdAt` descending). `pagination` is the usual
+`{ page, limit, total, totalPages, hasNextPage, hasPrevPage }` for the **filtered**
+list, while `summary` (`{ total, players, owners, admins, active, blocked }`) only
+applies the `search` — so each summary chip shows how many rows it would switch to.
+
+**`200 OK`**
+
+```json
+{
+  "success": true,
+  "message": "Users fetched successfully",
+  "data": {
+    "users": [
+      { "id": "…", "name": "Demo Player", "email": "player@turfbook.dev", "role": "player", "status": "active", "avatarUrl": null, "createdAt": "2026-12-24T08:00:00.000Z" }
+    ],
+    "pagination": { "page": 1, "limit": 10, "total": 4, "totalPages": 1, "hasNextPage": false, "hasPrevPage": false },
+    "summary": { "total": 4, "players": 2, "owners": 1, "admins": 1, "active": 4, "blocked": 0 }
+  }
+}
+```
+
+#### `GET /api/users/manage/:id`
+
+One account's safe profile for the detail dialog: the public user shape plus
+`bookingCount` (bookings the account has made; always 0 for owners/admins) and
+`turfCount` (turfs it owns; always 0 for players). **`200 OK`** with
+`data: { user }`; `400` malformed id, `404` unknown user.
+
+#### `PATCH /api/users/manage/:id/role`
+
+Changes an account's role. The body is strict and accepts only `role`. **`200 OK`**
+with `data: { user }` (the updated account) and `message: "Role updated to <role>"`.
+
+- `409` — changing **your own** role ("You cannot change your own role.") or a no-op
+  change ("This account already has the … role.").
+- `404` unknown user, `400` malformed id or invalid/extra body keys, `403` non-admin,
+  `401` guest or blocked.
+
+Role changes take effect immediately: `verifyToken` re-reads the user from MongoDB on
+every request, so the target's existing session picks up the new permissions (or loses
+them) on its next call.
+
+#### `PATCH /api/users/manage/:id/status`
+
+Blocks (`"blocked"`) or unblocks (`"active"`) an account. The body is strict and
+accepts only `status`. **`200 OK`** with `data: { user }` and
+`message: "Account blocked"` / `"Account unblocked"`.
+
+- `409` — blocking **your own admin account** ("You cannot block your own admin
+  account.") or a no-op change ("This account is already …").
+- `404` unknown user, `400` malformed id or invalid/extra body keys, `403` non-admin,
+  `401` guest or blocked.
+
+Blocking is enforced everywhere at once: `checkBlocked` runs on every authenticated
+endpoint, so a blocked user's existing tokens immediately return `403` (and
+`/api/auth/me` too), and login is refused with `403` after the correct password.
+
+Every successful role/status change is written to the server log as
+`[admin] <ISO timestamp> <actor email> <action>` so administrative actions can be
+audited.
+
 ### Status codes at a glance
 
 | Status | When                                                                                     |
@@ -1694,9 +1920,9 @@ and the CSRF middleware so `req.body` is still the raw signed buffer.
 | `201`  | Registration created a user, or a turf, slot, booking or Stripe checkout session was created |
 | `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id/query, slot outside opening hours, past slot/booking date, invalid webhook signature or amount/currency mismatch |
 | `401`  | Not logged in, invalid/tampered/expired token, wrong credentials, invalid Google token   |
-| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf/slot/booking/payment not owned by caller |
-| `404`  | Unknown route or resource, hidden turf through a public endpoint, hidden turf's slot, unknown slot/booking/turf/payment id |
-| `409`  | Duplicate email, overlapping slot or duplicate start time, slot/booked lock, slot deletion with bookings, slot unavailable/double booking, invalid booking transition, or a booking that is already paid / has a checkout in progress |
+| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, non-admin calling `/api/users/manage*`, turf/slot/booking/payment not owned by caller |
+| `404`  | Unknown route or resource, hidden turf through a public endpoint, hidden turf's slot, unknown slot/booking/turf/payment/user id |
+| `409`  | Duplicate email, overlapping slot or duplicate start time, slot/booked lock, slot deletion with bookings, slot unavailable/double booking, invalid booking transition, a booking that is already paid / has a checkout in progress, or an admin changing their own role, blocking themselves, or sending a no-op user role/status change |
 | `429`  | Too many authentication attempts (shared limit across `register`, `login`, `google`)     |
 | `500`  | Unexpected error (generic message in production; details logged server-side)              |
 | `503`  | Health check database disconnected, Google sign-in not configured, or payments not configured (`STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` missing) |
@@ -1805,7 +2031,8 @@ sparse, `{ booking: 1 }` **unique with `partialFilterExpression: { status: "paid
 `{ user: 1, createdAt: -1 }`.
 
 `User`, `Turf`, `Slot`, `Booking` and `Payment` are all exposed through the API
-(auth/dashboard, turf, slot, booking and payment endpoints). Payments are read through
+(auth/dashboard, turf, slot, booking, payment and admin user-management endpoints).
+Payments are read through
 `toPublicPayment()`, which returns only safe fields plus populated booking/user
 summaries — gateway secrets never leave the server.
 
@@ -1820,10 +2047,17 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 | Role     | Dashboard URL / UI                                                                                                                            | API access                                                                                                                              | How it is assigned                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `player` | `/dashboard/player`; `/dashboard/player/bookings` (+ `/[id]`), `/dashboard/player/payments`; browse `/turfs`, `/turfs/[id]` and book via `/turfs/[id]/book` | Public browsing + public slots; own role dashboard; `POST /api/bookings`; own bookings, details and cancellation; `POST /api/payments/checkout`; own payments, payment details and booking payment lookup | Default for all public registrations and new Google users   |
-| `owner`  | `/dashboard/owner`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + `/api/turfs/manage*`, `/api/slots/manage*` and `/api/bookings/manage*` scoped to own turfs; approve/reject/complete own-turf bookings | Demo seed or a direct DB update (admin user UI comes later) |
-| `admin`  | `/dashboard/admin`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`), `payments`                                               | Public browsing + management endpoints for every turf, slot and booking; can view any booking, cancel any booking, approve/reject/complete any booking; `GET /api/payments/manage` and any payment/booking payment lookup | Demo seed or a direct DB update (admin user UI comes later) |
+| `owner`  | `/dashboard/owner`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + `/api/turfs/manage*`, `/api/slots/manage*` and `/api/bookings/manage*` scoped to own turfs; approve/reject/complete own-turf bookings | Demo seed, a direct DB update, or an admin role change from `/dashboard/admin/users` |
+| `admin`  | `/dashboard/admin`; `users`, `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`), `payments`                                    | Public browsing + management endpoints for every turf, slot and booking; can view any booking, cancel any booking, approve/reject/complete any booking; `GET /api/payments/manage` and any payment/booking payment lookup; `/api/users/manage*` (search, detail, role change, block/unblock) | Demo seed, a direct DB update, or an admin role change from `/dashboard/admin/users` |
 
-- Public registration and Google sign-up **never** assign `owner` or `admin`.
+- Public registration and Google sign-up **never** assign `owner` or `admin`: the
+  register/login/Google bodies are `z.strictObject`, so a client-supplied `role` or
+  `status` is rejected with `400` instead of being ignored, and Google sign-in always
+  creates an active `player`.
+- Admin user management (`/api/users/manage*`) is admin-only end to end: the role check
+  runs before validation or any query, an admin can never change their own role or
+  block themselves (`409`), and no-op changes are rejected (`409`) so the audit log
+  only records real actions.
 - `verifyToken` reads the user from MongoDB on every request, so role changes and
   account blocking take effect immediately — even for tokens issued earlier.
 - Blocked users get `403` on every authenticated endpoint, including `/api/auth/me`.
@@ -1931,6 +2165,17 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 - **Payment visibility** — `GET /api/payments` is scoped to the caller, `GET /api/payments/manage`
   is admin-only, and single-payment lookups return `403` to anyone who is neither the
   payer nor an admin.
+- **Admin-only user management** — `/api/users/manage*` sits behind
+  `verifyToken → checkBlocked → authorizeRoles("admin")`, so the role decision always
+  comes from MongoDB, never from the request. The list/detail responses go through
+  `toPublicUser`, so password hashes, `googleId` and internal fields never leave the
+  server, and the detail endpoint only adds cheap `bookingCount`/`turfCount` counters.
+  Mutations accept a single strict field (`role` or `status`), an admin cannot change
+  their own role or block themselves (`409`), no-op changes are rejected (`409`), and
+  each successful change is logged as
+  `[admin] <ISO timestamp> <actor email> <action>`. Search text is regex-escaped
+  before it reaches MongoDB, so user input is matched literally. Registration bodies
+  remain strict, so no public endpoint can ever mint an `owner` or `admin` account.
 - **No slot cleanup job** — past slots remain in the database for booking history; the
   public API simply stops offering them and past bookings cannot be cancelled.
 - **Image URLs** — owners paste arbitrary `http(s)` image URLs; the client renders them
@@ -1958,17 +2203,18 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 | `/login`                                 | Guests             | Email/password form, Google button, link to `/register`; honors safe `?next=` (including its query string) |
 | `/register`                              | Guests             | Name/email/password form with validation, Google button, link to `/login`                             |
 | `/dashboard`                             | Signed-in users    | Forwards to the user's role dashboard; guests are sent to `/login?next=/dashboard`                    |
-| `/dashboard/player`                      | `player` only      | Player overview with My bookings / Browse turfs CTAs                                                  |
+| `/dashboard/player`                      | `player` only      | Player overview: booking stats, total paid, recent bookings, charts and My bookings / Browse turfs CTAs |
 | `/dashboard/player/bookings`             | `player` only      | My bookings: status filter, summary, pagination, cancel dialog, links to details                      |
 | `/dashboard/player/bookings/[id]`        | `player` only      | Booking details: slot, turf, price, status timeline, **Pay now** panel with payment status, cancel action when eligible |
 | `/dashboard/player/payments`             | `player` only      | Payment history: status summary chips, URL filters, pagination, transaction ids, links to bookings                      |
 | `/payments/success`                      | Public             | Stripe return URL: re-reads `?paymentId=` from the API and shows paid / confirming / failed states (never trusts the redirect) |
 | `/payments/cancelled`                    | Public             | Stripe return URL: explains that nothing was charged and links back to the booking (`?bookingId=`)                      |
-| `/dashboard/owner`                       | `owner` only       | Owner overview with Manage slots / Booking requests CTAs                                              |
+| `/dashboard/owner`                       | `owner` only       | Owner overview: turf and booking stats, verified earnings, recent requests, charts and Manage slots / Booking requests CTAs |
 | `/dashboard/owner/slots`                 | `owner` only       | Slot management: filters (turf/date/status), create, inline edit, block/unblock, delete; booked slots locked |
 | `/dashboard/owner/bookings`              | `owner` only       | Booking requests for own turfs: summary cards, status filter, pagination, approve/reject/cancel actions |
 | `/dashboard/owner/bookings/[id]`         | `owner` only       | Booking request details with owner actions and player/turf/slot context                               |
-| `/dashboard/admin`                       | `admin` only       | Admin overview with All bookings / Manage slots CTAs                                                  |
+| `/dashboard/admin`                       | `admin` only       | Admin overview: platform-wide user/turf/booking stats, revenue, two charts, recent activity and quick actions |
+| `/dashboard/admin/users`                 | `admin` only       | User management: summary chips, search + role/status filters, pagination, role change and block/unblock confirmation dialogs, per-user details |
 | `/dashboard/admin/slots`                 | `admin` only       | Slot management across every venue (same tools as owner, admin scope)                                 |
 | `/dashboard/admin/bookings`              | `admin` only       | All bookings overview: summary cards, status/turf filters, pagination, every lifecycle action         |
 | `/dashboard/admin/bookings/[id]`         | `admin` only       | Any booking's details with admin actions (approve, reject, complete, cancel) and its payment status  |
@@ -1983,7 +2229,7 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 Next.js 16 `cacheComponents` is enabled: routes that read `usePathname()` or
 `useSearchParams()` (`Navbar`, `TurfBrowse`, `TurfManager`, `SlotManager`,
 `BookingManager`, `MyBookings`, `BookingConfirm`, `TurfSlots`, `PaymentHistory`,
-`PaymentResult`, filter controls) are
+`PaymentResult`, `UserManager`, filter controls) are
 wrapped in `<Suspense>` boundaries with static fallbacks, and dynamic route pages resolve
 `params` (and `searchParams` where needed) inside a `<Suspense>` child. The home page and
 public layout wrap the path-aware `Navbar` with a static `NavbarFallback`; every dashboard
@@ -2008,13 +2254,15 @@ skeleton fallbacks.
 - `DashboardShell` displays the signed-in user, role, avatar initial and a logout button,
   plus role-specific section links: players get Overview, **My bookings** and Browse
   turfs; owners get Overview, Manage turfs, **Slots**, **Booking requests** and Browse
-  directory; admins get the same plus **All bookings** instead of Booking requests.
-  Logging out clears the session state and returns to `/login`; on narrow screens the
-  logout control collapses to an icon.
+  directory; admins get Overview, **Users**, Manage turfs, Slots, All bookings,
+  Payments and Browse directory. Logging out clears the session state and returns to
+  `/login`; on narrow screens the logout control collapses to an icon.
 - `RoleDashboard` calls `GET /api/dashboard/<role>` with the HttpOnly cookie to prove
-  server-side access, then renders the account summary, a **What you can do now** list
-  and role-specific actions. A `401` (or `403` from the blocked-account check) clears the
-  local session so `RequireAuth` redirects to login; other errors show a retry button.
+  server-side access, narrows the payload on its literal `role` field, then renders the
+  Stage 6 panel (statistics, charts, recent activity), a **What you can do now** list
+  with role quick actions and the account/session summary. A `401` (or `403` from the
+  blocked-account check) clears the local session so `RequireAuth` redirects to login;
+  other errors show a retry button.
 
 ### Turf directory & management (Stage 3)
 
@@ -2170,6 +2418,37 @@ skeleton fallbacks.
 - **`PaymentStatusBadge`** — same pill pattern as `BookingStatusBadge`, using the
   literal Tailwind classes from `PAYMENT_STATUS_META`.
 
+### Dashboards & user management (Stage 6)
+
+- **`src/lib/dashboard.ts`** — the three dashboard payload types (each envelope carries
+  a literal `role`, so `RoleDashboard` can narrow the union), the loaders
+  (`getPlayerDashboard`, `getOwnerDashboard`, `getAdminDashboard`), shared
+  `ChartDatum`, `bookingStatusChartData()` (always shows pending/approved/completed,
+  adds rejected/cancelled only when > 0) and the dependency-free chart colours.
+- **Panels** — `PlayerPanel`, `OwnerPanel` and `AdminPanel` render a `StatGrid` of
+  `StatCard`s (value + hint), SVG/CSS charts (`BarChart`, `DonutChart`) with every
+  value written as visible text next to its bar/segment, and `RecentLists`
+  (`RecentBookingList`, `RecentUserList`, `RecentPaymentList`) with empty states for
+  each feed. All numbers come straight from the API — the client never totals anything.
+- **`RoleDashboard`** — chooses the loader by role, shows a Stage 6 skeleton while
+  loading, an error card with retry otherwise, and otherwise the matching panel plus a
+  combined **What you can do now** section (the server's `upcoming` checklist and
+  role-specific quick-action buttons) and an account/session-aside.
+- **`src/lib/users.ts`** — `UserFiltersState`, URL helpers (`parseUserFilters`,
+  `userFiltersToHref`, `isDefaultUserFilters`) and the API calls `getUsers`, `getUser`,
+  `updateUserRole` and `updateUserStatus`.
+- **`UserManager`** (`/dashboard/admin/users`, wrapped in `<Suspense>` + `RequireAuth`)
+  — summary chips that write `role`/`status` to the URL, a search box (submitted as a
+  form) plus role/status selects keyed by the query string so drafts reset when filters
+  change from outside, server-side pagination, and a responsive `<table>` where role and
+  status columns collapse into badges on narrow screens. Each row has a role dropdown
+  (disabled and labelled **You** on the signed-in admin's row), Block/Unblock and a
+  **Details** dialog (loads on open, Escape/backdrop close, focus management, booking
+  and turf counters, and a note that secrets are never sent). Role changes and
+  block/unblock open a `ConfirmDialog` (the role dialog embeds a role select), disable
+  every row while busy, surface API errors inline, and on `409`/`404` refresh the list
+  so it reflects the real state again.
+
 ### API client & CSRF
 
 `src/lib/api.ts` is a small `fetch` wrapper:
@@ -2232,6 +2511,9 @@ Request
       ├── /api/health    → health module
       ├── /api/auth      → auth module (rate limit → Zod validation → controller → service → MongoDB)
       ├── /api/dashboard → verifyToken → checkBlocked → authorizeRoles(...) → controller
+      │                    → service computes stats + recent lists from MongoDB aggregations
+      ├── /api/users     → /manage, /manage/:id, /manage/:id/role, /manage/:id/status:
+      │                    verifyToken → checkBlocked → authorizeRoles("admin") → Zod → controller → service
       ├── /api/turfs     → public GETs (active only) + GET /:id/slots (public availability)
       │                  → management routes: verifyToken → checkBlocked → authorizeRoles("owner", "admin")
       │                    → Zod validation (body / params / query) → controller → service → MongoDB
@@ -2266,8 +2548,8 @@ Request
   `res.locals.query` because Express 5 `req.query` is read-only) and the central
   `errorHandler`.
 - **`modules/<feature>/`** — each feature owns its routes, controller, service and
-  validation. The app has `auth`, `turfs`, `slots`, `bookings`, `payments` and
-  `dashboard` modules
+  validation. The app has `auth`, `turfs`, `slots`, `bookings`, `payments`, `dashboard`
+  and `users` modules
   alongside `health`. `turf.routes.ts`, `slot.routes.ts` and `booking.routes.ts` register
   static `/manage` routes before `/:id` so `manage` is never treated as a resource id,
   and the public turf-slot route is registered last in `turf.routes.ts`.
@@ -2289,6 +2571,19 @@ Request
   attempts, serves the scoped list/detail queries with `$group` summaries, and processes
   verified webhook events (`completed` → verify amount/currency/booking, atomic
   `pending/failed → paid`, then flip `Booking.paymentStatus`; `expired` → `failed`).
+  It also exports `getRecentPayments(limit)`, reused by the admin dashboard.
+- **`dashboard.service.ts`** (Stage 6) — builds each role's payload from MongoDB
+  aggregations: booking status counts (`$group`), paid-payment totals
+  (`status: "paid"` only), owner earnings scoped by turf → booking ids, admin totals
+  across users/turfs/bookings/payments, and the five-row `recent` lists (bookings for
+  every role, plus users and payments for admins). Money fields never count
+  pending/failed/refunded payments.
+- **`user.service.ts`** (Stage 6) — admin list with regex-escaped search over
+  name/email, role/status filters, `skip`/`limit` pagination and a `$group` summary that
+  honours only the search; safe detail with `bookingCount`/`turfCount`;
+  `changeUserRole`/`changeUserStatus` with the self-protection and no-op `409` rules,
+  immediate effect (session checks re-read the DB) and an audit line via
+  `logAdminAction()`.
 - **`utils/`** — `AppError`, `bookingTime` (`parseDateOnly`, `formatDateOnly`,
   `todayDateOnly`, `isPastDateOnly` — IST calendar rules), cookie helpers, JWT helpers,
   bcrypt helpers, duration parsing, `toPublicUser`, `toPublicTurf`, `toPublicSlot`,
@@ -2314,20 +2609,21 @@ imports end in `.js` (for example `./config/env.js`) even though the source file
 
 | Check                                                            | Result                                                        |
 | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `server`: `npm run lint`, `npm run typecheck`                    | Pass (including the Stage 5 payments module and seed script)  |
-| `server`: `npm test` (builds first)                              | **116 / 116 tests pass** (in-memory MongoDB, sequential; 16 of them payment/webhook tests) |
-| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass with no warnings; production build generates 31 page/route entries, including `/turfs/[id]/book`, player bookings, owner/admin slot and booking routes, and the new `/payments/success`, `/payments/cancelled`, `/dashboard/player/payments` and `/dashboard/admin/payments` routes (dynamic routes partially prerendered) |
+| `server`: `npm run lint`, `npm run typecheck`                    | Pass (including the Stage 6 dashboard and users modules)      |
+| `server`: `npm test` (builds first)                              | **142 / 142 tests pass** (in-memory MongoDB, sequential; 16 payment/webhook, 10 dashboard and 16 admin user-management tests) |
+| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass with no warnings; production build generates 34 page/route entries, including `/turfs/[id]/book`, player bookings, owner/admin slot and booking routes, the `/payments/success`, `/payments/cancelled`, `/dashboard/player/payments` and `/dashboard/admin/payments` routes, and the new `/dashboard/admin/users` route (dynamic routes partially prerendered) |
 | Seed script against the local development database (Stage 3 run) | First run created 3 users + 4 turfs; second run updated the same 4 turfs (no duplicates) |
 | Public API after seeding (`GET /api/turfs`, Stage 3 run)         | Returned 3 active turfs, excluded the hidden one, owner shape `{ id, name }` |
 | Page smoke checks against local dev servers (Stage 3 run)        | `/`, `/turfs`, `/turfs/<id>`, `/turfs/not-a-valid-id`, `/dashboard/owner/turfs`, `/dashboard/owner/turfs/new`, `/dashboard/admin/turfs` all returned `200` with expected titles and no error markup |
 
-For the final Stage 5 run, local MongoDB was not running, so the seed script was verified
+For the final Stage 6 run, local MongoDB was not running, so the seed script was verified
 with typecheck/lint rather than executed against a local database. All payment logic
-(creation, amount calculation, webhook verification, idempotency and permissions) is
-covered end-to-end by the in-memory MongoDB test suite below using a fake Stripe client
-with real signature generation. Stage 5 UI was verified through lint, typecheck, the
-production build and the API test suite; a full Stage 5 browser walkthrough was not
-automated in this environment (it would need live Stripe test credentials).
+(creation, amount calculation, webhook verification, idempotency and permissions), all
+dashboard calculations and the admin user-management rules are covered end-to-end by the
+in-memory MongoDB test suite below (the payment tests use a fake Stripe client with real
+signature generation). Stage 6 UI was verified through lint, typecheck and the
+production build; a full Stage 6 browser walkthrough was not automated in this
+environment.
 
 Backend test coverage by file:
 
@@ -2419,6 +2715,26 @@ Backend test coverage by file:
   retry; tampered/invalid webhook signatures are rejected before any state change; players
   see only their own payment history and payment details while admins see all; refunds,
   `unknown` statuses and management routes are role-restricted.
+- **`dashboards.test.ts`** (10 tests) — each role reaches only its own
+  `GET /api/dashboard/:role` (wrong role `403`, guest `401`, blocked account `403`); the
+  response keeps the Stage 5 envelope (`role`/`title`/`message`/`upcoming`/`user`) plus
+  `stats` and `recent`; player totals count only that player's bookings and
+  `totalAmountPaid` only sums `paid` payments; owner stats are scoped to the owner's
+  turfs (including `totalEarnings` from paid payments for those bookings only); admin
+  stats aggregate every user/turf/booking/payment with revenue from `paid` payments
+  only (pending/failed/refunded excluded); recent lists are capped at 5 rows, newest
+  first, scoped correctly per role and never expose secrets (admin `recent.users` is
+  the safe user shape).
+- **`admin.users.test.ts`** (16 tests) — guests `401` and players/owners `403` on all
+  four endpoints; the admin list supports server-side search (name/email,
+  regex-escaped), role and status filters, pagination and a search-only summary;
+  responses use the safe user shape (no `passwordHash`/`googleId`); the detail endpoint
+  adds `bookingCount`/`turfCount` and returns `404` for unknown ids; role changes and
+  block/unblock work and take effect immediately on existing sessions; changing your own
+  role or blocking yourself returns `409`; no-op changes return `409`; invalid ids,
+  bad enum values and unknown body keys return `400`; mutations require CSRF; and
+  public registration (email/password and Google) can never create an `owner` or
+  `admin` account even when `role`/`status` are injected.
 
 ### Browser walkthrough (Stage 2)
 
@@ -2449,10 +2765,12 @@ suite and server-rendered page smoke checks listed above. Stage 4 UI was verifie
 lint, typecheck, the production build (all route entries including the new slot and
 booking pages) and the full backend test suite (slot, booking, authorization and
 concurrency coverage). Stage 5 UI was verified through lint, typecheck, the production
-build (all 31 route entries including the payment result and history pages) and the full
-backend test suite (116 tests, including checkout, webhook, idempotency, amount-mismatch
-and authorization coverage). A full Stage 3, Stage 4 or Stage 5 browser walkthrough was
-not automated in this environment.
+build (route entries including the payment result and history pages) and the full
+backend test suite (checkout, webhook, idempotency, amount-mismatch and authorization
+coverage). Stage 6 UI was verified through lint, typecheck, the production build (all 34
+route entries including `/dashboard/admin/users`) and the full backend test suite (142
+tests, including dashboard calculations and admin user management). A full Stage 3 to
+Stage 6 browser walkthrough was not automated in this environment.
 
 Not covered by automation: a real Google account consent flow (needs live Google
 credentials and a human) and a real Stripe Checkout redirect (needs live Stripe test
@@ -2556,8 +2874,8 @@ real signature generation.
   outside of `<Suspense>`"** — with Next.js 16 `cacheComponents`, any client component
   reading those hooks must sit inside a `<Suspense>` boundary with a fallback. Keep the
   existing wrappers around `Navbar`, `TurfBrowse`, `TurfManager`, `TurfSlots`,
-  `SlotManager`, `MyBookings`, `BookingManager`, `BookingConfirm`, `PaymentResult` and
-  every dashboard page.
+  `SlotManager`, `MyBookings`, `BookingManager`, `BookingConfirm`, `PaymentResult`,
+  `UserManager` and every dashboard page.
 - **Browser CORS error** — `CLIENT_URL` must exactly match the origin shown in the
   browser (scheme + host + port), e.g. `http://localhost:3000`; credentials are only
   allowed for that origin.
@@ -2575,11 +2893,12 @@ real signature generation.
 
 ## What's next
 
-- **Stage 6 — Payouts & owner earnings** — Stripe Connect or manual payout records for
+- **Stage 7 — Payouts & owner earnings** — Stripe Connect or manual payout records for
   owners, refund handling when a paid booking is cancelled, and richer admin payment
-  oversight. Stage 5 covers checkout, verification and payment history in test mode.
-- **Later phases** — admin user-management screens, profile/account settings, password
-  reset/email verification, recurring or bulk slot generation and image uploads.
+  oversight. Stage 6 delivered role dashboards with live statistics and admin user
+  management; Stage 5 covers checkout, verification and payment history in test mode.
+- **Later phases** — profile/account settings, password reset/email verification,
+  recurring or bulk slot generation and image uploads.
 
-Built for the Web Instructor Trainee assessment. Stages 1–5 complete; payments run
+Built for the Web Instructor Trainee assessment. Stages 1–6 complete; payments run
 against Stripe in **test mode** only, so no real money moves.

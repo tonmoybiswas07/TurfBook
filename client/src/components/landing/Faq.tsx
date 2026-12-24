@@ -20,12 +20,12 @@ const FAQS = [
   {
     question: "What can admins do?",
     answer:
-      "Admins have full access to every listing, slot and booking on TurfBook from the admin dashboard. They can search, filter, edit or delete turfs, manage slots for any venue, approve, reject, cancel or complete bookings, and review every payment record with its Stripe status.",
+      "Admins have full access to every listing, slot and booking on TurfBook from the admin dashboard. They can search, filter, edit or delete turfs, manage slots for any venue, approve, reject, cancel or complete bookings, and review every payment record with its Stripe status. They also manage every user account — searching players, owners and admins, changing roles, and blocking or unblocking anyone abusing the platform.",
   },
   {
     question: "Is TurfBook available right now?",
     answer:
-      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and the landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 added the public turf directory, detailed venue pages and full turf management. Stage 4 brought hourly slot management, booking requests, owner approvals and cancellations. Stage 5 — live now — adds Stripe Checkout payments in test mode, webhook verification and payment history.",
+      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and the landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 added the public turf directory, detailed venue pages and full turf management. Stage 4 brought hourly slot management, booking requests, owner approvals and cancellations. Stage 5 added Stripe Checkout payments in test mode, webhook verification and payment history. Stage 6 — live now — adds role dashboards with live statistics and charts, plus admin user management with search, role changes and block/unblock.",
   },
   {
     question: "How do online payments work?",

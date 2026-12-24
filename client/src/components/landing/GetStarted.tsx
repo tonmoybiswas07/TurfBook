@@ -63,6 +63,18 @@ const STAGES = [
       "Player payment history and admin payment records",
     ],
   },
+  {
+    number: "06",
+    title: "Dashboards & Admin",
+    status: "Live now",
+    state: "live",
+    description: "Live role dashboards and full admin user management.",
+    items: [
+      "Player, owner & admin stats counted from MongoDB",
+      "Charts, recent activity and role-specific quick actions",
+      "Admin user search, role changes and block/unblock",
+    ],
+  },
 ] as const;
 
 const STATUS_STYLES = {
