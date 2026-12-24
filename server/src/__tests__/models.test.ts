@@ -63,8 +63,11 @@ function hasIndex(
     const sameFields =
       fieldKeys.length === Object.keys(fields).length &&
       fieldKeys.every((key) => fields[key] === expectedFields[key]);
+    // Options may contain objects (e.g. partialFilterExpression), so compare
+    // them by value rather than by reference.
     const sameOptions = optionKeys.every(
-      (key) => options[key] === expectedOptions[key],
+      (key) =>
+        JSON.stringify(options[key]) === JSON.stringify(expectedOptions[key]),
     );
     return sameFields && sameOptions;
   });
@@ -646,8 +649,18 @@ test("Payment model: valid payment, defaults, references and validation", async 
     "currency",
   );
 
+  // Stage 5 adds a unique partial index: one booking may hold several payment
+  // attempts, but at most one "paid" row — so each status gets its own booking.
   for (const status of ["pending", "paid", "failed", "refunded"] as const) {
-    const created = await Payment.create({ ...base, status });
+    const { booking: statusBooking, player } = await createPaymentFixtures(
+      `status-${status}`,
+    );
+    const created = await Payment.create({
+      booking: statusBooking._id,
+      user: player._id,
+      amount: 900,
+      status,
+    });
     assert.equal(created.status, status);
   }
 });
@@ -684,6 +697,54 @@ test("Payment model: providerPaymentId is unique only when present (sparse index
   assert.ok(
     hasIndex(Payment, { providerPaymentId: 1 }, { unique: true, sparse: true }),
   );
-  assert.ok(hasIndex(Payment, { booking: 1 }));
+  assert.ok(
+    hasIndex(Payment, { transactionId: 1 }, { unique: true, sparse: true }),
+  );
+  // Stage 5 replaced the plain booking index with this partial unique one:
+  // it both speeds up "payments for this booking" and enforces one paid row.
+  assert.ok(
+    hasIndex(
+      Payment,
+      { booking: 1 },
+      { unique: true, partialFilterExpression: { status: "paid" } },
+    ),
+  );
   assert.ok(hasIndex(Payment, { user: 1, createdAt: -1 }));
+});
+
+test("Payment model: a booking can hold many attempts but only one paid payment", async () => {
+  const { player, booking } = await createPaymentFixtures("paid-once");
+
+  await Payment.create({
+    booking: booking._id,
+    user: player._id,
+    amount: 900,
+    status: "paid",
+    transactionId: "pi_paid_once_1",
+  });
+
+  // A second successful payment for the same booking is rejected by the DB.
+  await expectDuplicateKeyError(
+    Payment.create({
+      booking: booking._id,
+      user: player._id,
+      amount: 900,
+      status: "paid",
+      transactionId: "pi_paid_once_2",
+    }),
+  );
+
+  // Unpaid attempts (pending / failed) for the same booking are still allowed.
+  await Payment.create({
+    booking: booking._id,
+    user: player._id,
+    amount: 900,
+    status: "pending",
+  });
+  await Payment.create({
+    booking: booking._id,
+    user: player._id,
+    amount: 900,
+    status: "failed",
+  });
 });

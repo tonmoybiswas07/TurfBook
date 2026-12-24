@@ -13,8 +13,10 @@ export interface IPayment {
   currency: string;
   /** Payment gateway. Stripe is the only provider in the TurfBook stack. */
   provider: "stripe";
-  /** Gateway reference (for example a Stripe PaymentIntent id). Optional until Stripe is wired up. */
+  /** Gateway reference for the Stripe Checkout session (`cs_test_…`). Optional until Stripe is wired up. */
   providerPaymentId?: string;
+  /** Stripe PaymentIntent id (`pi_…`) — the transaction reference. Set when the webhook confirms the payment. */
+  transactionId?: string;
   status: PaymentStatus;
   paidAt?: Date | null;
   createdAt: Date;
@@ -56,6 +58,7 @@ const paymentSchema = new Schema<IPayment>(
       default: "stripe",
     },
     providerPaymentId: { type: String, trim: true },
+    transactionId: { type: String, trim: true },
     status: {
       type: String,
       enum: {
@@ -69,10 +72,20 @@ const paymentSchema = new Schema<IPayment>(
   { timestamps: true },
 );
 
-paymentSchema.index({ booking: 1 });
 paymentSchema.index({ user: 1, createdAt: -1 });
 
 // A gateway payment id must be unique, while pending payments may omit it.
 paymentSchema.index({ providerPaymentId: 1 }, { unique: true, sparse: true });
+
+// A transaction reference must be unique too, while unpaid payments omit it.
+paymentSchema.index({ transactionId: 1 }, { unique: true, sparse: true });
+
+// Database-level guarantee that a booking can only ever be paid once: at most
+// one "paid" row may exist per booking, even if a webhook is delivered twice
+// or two checkout sessions were somehow completed.
+paymentSchema.index(
+  { booking: 1 },
+  { unique: true, partialFilterExpression: { status: "paid" } },
+);
 
 export const Payment = model<IPayment>("Payment", paymentSchema);

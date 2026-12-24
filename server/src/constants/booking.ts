@@ -40,7 +40,21 @@ export const ACTIVE_BOOKING_STATUSES = ["pending", "approved"] as const satisfie
 /** Bookings are stored in Indian rupees, matching the INR prices in the UI. */
 export const BOOKING_CURRENCY = "INR";
 
-/** Lifecycle of a payment record. Provider integration arrives in a later stage. */
+/**
+ * Whether the money for a booking has been received. It is only set to
+ * "paid" after Stripe confirms the payment through a signed webhook —
+ * never from a browser redirect.
+ */
+export const BOOKING_PAYMENT_STATUSES = ["unpaid", "paid"] as const;
+export type BookingPaymentStatus = (typeof BOOKING_PAYMENT_STATUSES)[number];
+
+/** Booking states a player may pay for online (Stage 5). */
+export const PAYABLE_BOOKING_STATUSES = [
+  "pending",
+  "approved",
+] as const satisfies readonly BookingStatus[];
+
+/** Lifecycle of a payment record (Stripe Checkout, Stage 5). */
 export const PAYMENT_STATUSES = [
   "pending",
   "paid",

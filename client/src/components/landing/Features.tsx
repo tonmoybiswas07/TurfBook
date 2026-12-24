@@ -67,7 +67,7 @@ export function Features() {
               <span className="text-pitch-400">get on the pitch.</span>
             </>
           }
-          description="The turf directory, owner tools and slot bookings are live today. Online payments are warming up on the sidelines."
+          description="The turf directory, owner tools, slot bookings and Stripe test payments are all live today."
         />
 
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:mt-16 lg:grid-cols-3">

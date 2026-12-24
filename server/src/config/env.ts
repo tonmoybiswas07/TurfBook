@@ -44,6 +44,30 @@ const envSchema = z.object({
     .max(1440)
     .default(15),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100000).default(10),
+
+  // --- Stage 5: Stripe payments (TEST MODE ONLY) -----------------------------
+  // Secret API key. Kept on the server only — never sent to the browser.
+  // Optional so the API still boots without Stripe; payment endpoints then
+  // answer 503 until a key is configured (same idea as GOOGLE_CLIENT_ID).
+  // Live keys (sk_live_… / rk_live_…) are rejected on purpose: this project
+  // must never move real money.
+  STRIPE_SECRET_KEY: z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        value === "" ||
+        value.startsWith("sk_test_") ||
+        value.startsWith("rk_test_"),
+      {
+        error:
+          "STRIPE_SECRET_KEY must be empty or a Stripe TEST key (sk_test_… or rk_test_…). Live keys are not allowed.",
+      },
+    )
+    .default(""),
+  // Signing secret of the Stripe webhook endpoint (whsec_…). Used to verify
+  // the Stripe-Signature header on every webhook callback.
+  STRIPE_WEBHOOK_SECRET: z.string().trim().default(""),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

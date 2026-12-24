@@ -4,21 +4,24 @@
 
 TurfBook is a sports turf booking platform for **players**, **turf owners** and **admins**.
 The repository currently contains **Stage 1 — Foundation**, **Stage 2 — Database Models &
-Authentication**, **Stage 3 — Turf Management & Full CRUD** and **Stage 4 — Slot Management
-& Booking System**:
+Authentication**, **Stage 3 — Turf Management & Full CRUD**, **Stage 4 — Slot Management
+& Booking System** and **Stage 5 — Stripe Payments (test mode)**:
 
 - a modular Express 5 + MongoDB API with health checks, five Mongoose models, full
   email/password + Google authentication, complete turf CRUD with server-side search,
-  filters, sorting and pagination, and hourly slot management plus an owner-approved
-  booking lifecycle with overlap and double-booking protection;
+  filters, sorting and pagination, hourly slot management plus an owner-approved
+  booking lifecycle with overlap and double-booking protection, and webhook-verified
+  Stripe Checkout payments;
 - a responsive Next.js 16 landing page, login/registration, role-protected dashboards, a
   public turf directory with detailed venue pages, owner/admin turf management and slot
   management, a public slot picker and booking confirmation page, player **My bookings**,
-  and owner/admin booking-request queues with approve/reject/cancel/complete actions.
+  owner/admin booking-request queues with approve/reject/cancel/complete actions, and
+  **Pay now** + payment history pages for players and admins.
 
-> Online payments are intentionally **not** part of Stage 4. Bookings are request-and-
-> approval only — players pay at the venue. The `Payment` model exists, and payment
-> integration arrives in a later stage. See [Scope](#scope).
+> Payments run in Stripe **test mode** (no real money). The server holds the secret keys,
+> verifies every webhook signature on the raw body, and only a verified Stripe event can
+> mark a booking as paid — the browser redirect is never trusted. See
+> [Scope](#scope) and [Stripe payment setup](#stripe-payment-setup-stage-5-test-mode).
 
 ---
 
@@ -35,7 +38,7 @@ Authentication**, **Stage 3 — Turf Management & Full CRUD** and **Stage 4 — 
 | Tests              | `node:test` + Supertest + `mongodb-memory-server`                           |
 | Lint / types       | ESLint (flat config), `tsc --noEmit`                                        |
 | Bookings (Stage 4) | Atomic conditional slot reservation, optional MongoDB transactions, IST date rules |
-| Planned (Stage 5)  | Stripe Sandbox, online payments & owner payouts                              |
+| Payments (Stage 5) | Stripe Checkout in test mode, signature-verified webhooks, idempotent payment records |
 
 The project root (`TurfBook/`) plays the role of `turfbook/` from the brief and contains
 two independent apps: `client/` and `server/`.
@@ -166,12 +169,63 @@ two independent apps: `client/` and `server/`.
 - **Automated backend tests** for slots, bookings, lifecycle rules, role/ownership
   boundaries and concurrency (17 new tests; 99 total).
 
+### Included in Stage 5 — Stripe Payments (Test Mode)
+
+- **Stripe Checkout in test mode**: `POST /api/payments/checkout` (player only, strict
+  body `{ bookingId }`) opens a Stripe Checkout session for one of the player's own
+  payable bookings. The amount and currency always come from the stored booking — the
+  client never sends a price, so amount tampering is impossible.
+- **Duplicate-charge protection**: one `Payment` document is kept per booking as attempts.
+  An open Checkout session is re-used (`sessions.retrieve`), so clicking *Pay now* twice
+  returns the same Stripe page instead of creating a second charge; if Stripe already
+  holds a completed session the API answers `409` until the webhook lands; a booking that
+  is already `paid` can never start another checkout.
+- **Webhook verification** (`POST /api/payments/webhook`, mounted before
+  `express.json()`/CSRF): the raw request body is verified against
+  `STRIPE_WEBHOOK_SECRET` with `stripe.webhooks.constructEvent`. Only a verified
+  `checkout.session.completed` with `payment_status: "paid"` may mark a payment — after
+  re-checking amount (minor units), currency, booking link and payment status.
+  `checkout.session.expired` marks the attempt `failed` (the player can retry), every
+  other event type is acknowledged with `200`. Duplicate deliveries are idempotent
+  (atomic `pending/failed → paid` transition, `paidAt` never rewritten), and
+  amount/currency/booking mismatches return `400` without touching any data. The browser
+  success redirect is **never** treated as proof of payment.
+- **Payment records**: `Payment` stores `booking`, `user`, `amount`, `currency`,
+  `provider`, `providerPaymentId` (Stripe session id), `transactionId` (PaymentIntent
+  `pi_…`), `status` (`pending | paid | failed | refunded`), `paidAt` and timestamps.
+  `Booking.paymentStatus` flips to `paid` only after webhook verification. A partial
+  unique index guarantees at most one `paid` payment per booking.
+- **Read APIs**: `GET /api/payments` (own history, status filter + pagination +
+  summary), `GET /api/payments/manage` (admin, every record), `GET /api/payments/:id`
+  (owner or admin) and `GET /api/payments/booking/:bookingId` (latest attempt).
+- **Pay Now UI**: `PaymentPanel` on `/dashboard/player/bookings/[id]` shows the payment
+  status (not paid / checkout open / failed attempt / paid with `paidAt` and
+  transaction id), a *Pay now · ₹amount* button with loading and error states, and a
+  *Pay now* shortcut plus paid badge on `/dashboard/player/bookings`.
+- **Result pages**: Stripe returns to `/payments/success?paymentId=…` and
+  `/payments/cancelled?bookingId=…`. The success page re-reads the payment from the API
+  and renders paid / still-confirming / failed states — it never trusts the redirect.
+- **Payment history pages**: `/dashboard/player/payments` (own records) and
+  `/dashboard/admin/payments` (all records) with status summary chips, URL filters,
+  pagination, transaction ids and links back to the booking.
+- **Security**: `verifyToken → checkBlocked` on every payment route, `authorizeRoles`
+  where needed, ownership checks on every read, Zod strict bodies/query, secret keys
+  only in server env (never bundled into the client), test-key-only validation
+  (`sk_test_…` / `rk_test_…`; live keys are rejected at startup), and an optional
+  configuration model: with no `STRIPE_SECRET_KEY` the API still boots and payment
+  endpoints answer `503`.
+- **Automated backend tests** for checkout creation, session reuse, tampering,
+  authorization, webhook success, duplicate events, bad signatures, amount/currency
+  mismatch, expired checkout, unknown events and payment history scoping (17 new
+  tests; 116 total).
+
 ### Not included (by design)
 
-- No payment gateway, Stripe checkout, refunds or owner payouts — online payments are
-  planned for a later stage. Bookings are approved by the owner and paid at the venue.
+- No live Stripe keys, real money movement, refunds or owner payouts — Stage 5 runs in
+  Stripe **test mode** only, and the server refuses `sk_live_…`/`rk_live_…` keys.
 - No password reset, email verification, refresh tokens or account settings pages.
-- No admin user-management screens yet; Stage 4 admins manage turfs, slots and bookings.
+- No admin user-management screens yet; admins manage turfs, slots, bookings and can
+  review every payment record.
 - No recurring slot generation or bulk slot creation UI — owners create slots one at a time.
 - No image upload/storage service; owners paste optional http(s) image URLs and broken
   or missing images fall back to a branded placeholder.
@@ -541,6 +595,8 @@ something is missing or invalid.
 | `BCRYPT_SALT_ROUNDS`              | No       | `10`                    | bcrypt cost factor, 4–15; higher is slower and stronger                 |
 | `AUTH_RATE_LIMIT_WINDOW_MINUTES`  | No       | `15`                    | Rate-limit window for credential endpoints                              |
 | `AUTH_RATE_LIMIT_MAX`             | No       | `10`                    | Max requests per IP per window shared by `register`, `login`, `google`  |
+| `STRIPE_SECRET_KEY`               | No       | `""`                    | Stripe **test** secret key (`sk_test_…`/`rk_test_…`). Empty disables payments (503) |
+| `STRIPE_WEBHOOK_SECRET`           | No       | `""`                    | Signing secret (`whsec_…`) used to verify the Stripe-Signature header  |
 | `SEED_DEMO_PASSWORD`              | No       | `Demo@1234`             | Used only by `npm run seed`; not read by the API at runtime             |
 
 In production (`NODE_ENV=production`) cookies become `SameSite=None; Secure`, and Express
@@ -596,6 +652,57 @@ What the API does after verifying a Google token:
   rejected (`401`/`403`); no session cookies are set.
 - Custom claims inside the token (e.g. a `role` claim) are ignored; roles always come
   from the server.
+
+---
+
+## Stripe payment setup (Stage 5, test mode)
+
+Payments use **Stripe Checkout in test mode** — no real money moves, and the server
+rejects live keys on purpose.
+
+1. Create a free [Stripe account](https://dashboard.stripe.com/register) and stay in
+   **Test mode** (the dashboard shows a orange "Test mode" badge).
+2. Copy your test secret key (**Developers → API keys**, starts with `sk_test_`) into
+   `server/.env`:
+   ```bash
+   STRIPE_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxx
+   ```
+3. Create the webhook signing secret with the Stripe CLI (local development):
+   ```bash
+   stripe listen --forward-to localhost:5001/api/payments/webhook
+   ```
+   Copy the printed `whsec_…` into `server/.env`:
+   ```bash
+   STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
+   ```
+   Restart the API after changing `.env`.
+4. In production, add the same endpoint in **Stripe → Developers → Webhooks**
+   (`https://your-api-domain/api/payments/webhook`, events
+   `checkout.session.completed` and `checkout.session.expired`) and copy its signing
+   secret into `STRIPE_WEBHOOK_SECRET`.
+
+Test cards: `4242 4242 4242 4242` (succeeds), `4000 0000 0000 9995` (declined). Any
+future expiry and any CVC work in test mode.
+
+What happens when Stripe is **not** configured:
+
+- The API still boots (the same optional pattern as `GOOGLE_CLIENT_ID`).
+- `POST /api/payments/checkout` and the read endpoints respond `503` with a message
+  telling you to add `STRIPE_SECRET_KEY`.
+- The **Pay now** button then shows that error inline instead of redirecting.
+
+How a payment actually becomes "paid":
+
+```text
+player clicks Pay now → POST /api/payments/checkout → Stripe Checkout page
+                     → player pays → Stripe redirects to /payments/success
+Stripe (server)     → POST /api/payments/webhook (signature verified on raw body)
+                     → amount/currency/booking re-checked → Payment paid,
+                       Booking.paymentStatus = "paid" (idempotent on retries)
+```
+
+The success page only *displays* what the API reports; it can never mark a booking as
+paid by itself.
 
 ---
 
@@ -807,7 +914,7 @@ requires a valid session, an active account and **that exact role**; any other r
   "data": {
     "role": "owner",
     "title": "Owner dashboard",
-    "message": "Create and manage your venues, publish hourly slots and review booking requests from one place. Online payments and payouts arrive in a later phase.",
+    "message": "Create and manage your venues, publish hourly slots and review booking requests from one place. Players pay online through Stripe Checkout. Payouts arrive in a later phase.",
     "upcoming": [
       "Add and publish your turfs",
       "Create, edit, block or remove hourly slots",
@@ -1458,20 +1565,141 @@ Cancelling is only allowed before the slot's calendar day (IST); past bookings c
 cancelled. All transitions use conditional `findOneAndUpdate` filters, so a concurrent
 second action on the same booking fails cleanly with `409`.
 
+### Payment endpoints (Stage 5)
+
+Payments use the safe payment shape (`toPublicPayment`):
+
+```json
+{
+  "id": "6b2d2f4a5c6e7a8b9c0d1e2f",
+  "bookingId": "6b2c1a2b3c4d5e6f7a8b9c0d",
+  "userId": "6759a1b2c3d4e5f6a7b8c9d0",
+  "amount": 1200,
+  "currency": "INR",
+  "provider": "stripe",
+  "status": "pending",
+  "transactionId": null,
+  "paidAt": null,
+  "createdAt": "2026-12-24T09:00:00.000Z",
+  "updatedAt": "2026-12-24T09:00:00.000Z",
+  "booking": {
+    "id": "6b2c1a2b3c4d5e6f7a8b9c0d",
+    "status": "pending",
+    "paymentStatus": "unpaid",
+    "totalAmount": 1200,
+    "currency": "INR",
+    "turfName": "Greenfield Football Arena",
+    "slotDate": "2026-12-24",
+    "slotStartTime": "07:00",
+    "slotEndTime": "08:00"
+  },
+  "user": { "id": "6759…", "name": "Demo Player", "email": "player@turfbook.dev" }
+}
+```
+
+- `status` is `pending`, `paid`, `failed` or `refunded`; `transactionId` (Stripe
+  PaymentIntent `pi_…`) and `paidAt` are only set once the webhook confirms payment.
+- `booking` and `user` summaries appear only when the query populated them (the list
+  endpoints always populate both; `GET /api/payments/:id` populates both).
+- List responses wrap results as
+  `data: { payments: Payment[], pagination: { … }, summary: { total, pending, paid, failed, refunded } }`.
+
+#### Access rules
+
+| Endpoint                         | Access                                | Scope / notes                                                     |
+| -------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `POST /api/payments/checkout`    | `player`                              | Own booking only; amount always read from the booking             |
+| `GET /api/payments`              | any authenticated user                | Only the caller's own payments                                    |
+| `GET /api/payments/manage`       | `admin`                               | Every payment record                                              |
+| `GET /api/payments/:id`          | payment's owner or `admin`            | `403` for anyone else                                             |
+| `GET /api/payments/booking/:id`  | booking's player or `admin`           | Latest attempt for that booking, `null` if none                   |
+| `POST /api/payments/webhook`     | Stripe (signature, no cookies/CSRF)   | Verified on the raw body; mounted before JSON/CSRF parsing        |
+
+#### Payment list query parameters
+
+| Parameter | Values                                        | Default | Notes                       |
+| --------- | --------------------------------------------- | ------- | --------------------------- |
+| `status`  | `all`, `pending`, `paid`, `failed`, `refunded` | `all`   | Anything else is a `400`    |
+| `page`    | 1 … 100000                                    | `1`     | Out-of-range pages return an empty list |
+| `limit`   | 1 … 50                                        | `10`    |                             |
+
+#### `POST /api/payments/checkout`
+
+Starts (or re-uses) a Stripe Checkout session. The body is **strict** and accepts only
+`{ "bookingId": "…" }` — never an amount or currency, so the price cannot be tampered
+with. CSRF-protected.
+
+**`201 Created`**
+
+```json
+{
+  "success": true,
+  "message": "Checkout session created",
+  "data": {
+    "payment": { "id": "…", "status": "pending", "amount": 1200, "currency": "INR", "…": "…" },
+    "url": "https://checkout.stripe.com/c/pay/cs_test_…"
+  }
+}
+```
+
+The client redirects the browser to `url`. Other responses: `400` invalid body,
+`401` not logged in, `403` bad CSRF/blocked/non-player/someone else's booking,
+`404` unknown booking, `409` booking not payable, already paid, no amount due, or a
+Stripe session that is already complete ("still being confirmed"), `503` Stripe not
+configured on the server.
+
+#### `GET /api/payments`
+
+The signed-in user's own payment history. **`200 OK`** with
+`data: { payments, pagination, summary }`.
+
+#### `GET /api/payments/manage`
+
+Admin-only list of every payment. Same response shape; `403` for players and owners,
+`401` for guests.
+
+#### `GET /api/payments/:id`
+
+One payment for its owner (or an admin). **`200 OK`** with `data: { payment }`;
+`400` malformed id, `404` unknown payment, `403` another user's payment.
+
+#### `GET /api/payments/booking/:bookingId`
+
+Latest payment attempt for one booking (its player or an admin). **`200 OK`** with
+`data: { payment }` — `payment` is `null` when nothing was attempted.
+
+#### `POST /api/payments/webhook`
+
+Stripe calls this endpoint directly. Mounted in `app.ts` **before** `express.json()`
+and the CSRF middleware so `req.body` is still the raw signed buffer.
+
+- Missing/invalid `Stripe-Signature` → `400` (generic message, nothing is changed).
+- `STRIPE_WEBHOOK_SECRET` missing → `503`.
+- `checkout.session.completed` with `payment_status: "paid"` → amount, currency and
+  booking link are re-checked against our records; a mismatch returns `400` and leaves
+  everything untouched. A match performs one atomic `pending/failed → paid` update
+  (sets `transactionId` + `paidAt`) and then flips `Booking.paymentStatus` to `"paid"`.
+- Duplicate/replayed events → `200` with `handled: false` and no second write.
+- `checkout.session.expired` → the attempt becomes `failed`; the booking stays unpaid
+  and the player may start a fresh checkout.
+- Any other event type → `200` with `handled: false`.
+
+**`200 OK`** — `{ "success": true, "message": "Webhook processed", "data": { "handled": true, "message": "Payment recorded and booking updated." } }`
+
 ### Status codes at a glance
 
 | Status | When                                                                                     |
 | ------ | ---------------------------------------------------------------------------------------- |
-| `200`  | Successful read, update, delete, login, logout, Google sign-in, dashboard, slot/booking action or cancel |
-| `201`  | Registration created a user, or a turf, slot or booking was created                      |
-| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id/query, slot outside opening hours, past slot/booking date |
+| `200`  | Successful read, update, delete, login, logout, Google sign-in, dashboard, slot/booking action, payment read or webhook processing |
+| `201`  | Registration created a user, or a turf, slot, booking or Stripe checkout session was created |
+| `400`  | Zod validation failed (field `errors`), malformed JSON, invalid id/query, slot outside opening hours, past slot/booking date, invalid webhook signature or amount/currency mismatch |
 | `401`  | Not logged in, invalid/tampered/expired token, wrong credentials, invalid Google token   |
-| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf/slot/booking not owned by caller |
-| `404`  | Unknown route or resource, hidden turf through a public endpoint, hidden turf's slot, unknown slot/booking/turf id |
-| `409`  | Duplicate email, overlapping slot or duplicate start time, slot/booked lock, slot deletion with bookings, slot unavailable/double booking, or invalid booking transition |
+| `403`  | Missing/invalid CSRF token, blocked account, role not allowed, turf/slot/booking/payment not owned by caller |
+| `404`  | Unknown route or resource, hidden turf through a public endpoint, hidden turf's slot, unknown slot/booking/turf/payment id |
+| `409`  | Duplicate email, overlapping slot or duplicate start time, slot/booked lock, slot deletion with bookings, slot unavailable/double booking, invalid booking transition, or a booking that is already paid / has a checkout in progress |
 | `429`  | Too many authentication attempts (shared limit across `register`, `login`, `google`)     |
 | `500`  | Unexpected error (generic message in production; details logged server-side)              |
-| `503`  | Health check database disconnected, or Google sign-in not configured on the server        |
+| `503`  | Health check database disconnected, Google sign-in not configured, or payments not configured (`STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` missing) |
 
 Rate-limited responses include standard `RateLimit-*` headers. `GET` requests are exempt
 from CSRF checks; all `/api` request methods other than `GET`, `HEAD` and `OPTIONS` must
@@ -1549,10 +1777,12 @@ time), `{ turf: 1, date: 1, status: 1 }`.
 | `status`      | `"pending" \| "approved" \| "rejected" \| "cancelled" \| "completed"`, default `"pending"` |
 | `totalAmount` | Number, required, minimum 0; set by the booking service from the slot's price  |
 | `currency`    | 3-letter uppercase ISO code, default `"INR"` (lowercase input is uppercased)   |
+| `paymentStatus` | `"unpaid" \| "paid"`, default `"unpaid"`; flipped to `"paid"` only by the verified Stripe webhook (Stage 5) |
 | `cancelledAt` | Date, default `null`; set when a booking is cancelled                          |
 
 Indexes: `{ user: 1, createdAt: -1 }`, `{ turf: 1, createdAt: -1 }`, `{ slot: 1, status: 1 }`.
-`ACTIVE_BOOKING_STATUSES` (`pending`, `approved`) are the statuses that still hold a slot.
+`ACTIVE_BOOKING_STATUSES` (`pending`, `approved`) are the statuses that still hold a slot,
+and `PAYABLE_BOOKING_STATUSES` (`pending`, `approved`) are the ones a player may pay for.
 The booking service always writes `currency: "INR"` and `totalAmount = reservedSlot.price`.
 
 ### `Payment`
@@ -1562,19 +1792,22 @@ The booking service always writes `currency: "INR"` and `totalAmount = reservedS
 | `booking`           | ObjectId ref `Booking`, required                                             |
 | `user`              | ObjectId ref `User`, required                                                |
 | `amount`            | Number, required, minimum 0                                                  |
-| `currency`          | 3-letter uppercase ISO code, default `"USD"`                                 |
+| `currency`          | 3-letter uppercase ISO code, default `"USD"` (payments copy the booking's `"INR"`) |
 | `provider`          | `"stripe"`, default `"stripe"`                                               |
-| `providerPaymentId` | String, trimmed, optional; **unique + sparse index**                         |
+| `providerPaymentId` | String, trimmed, optional; Stripe Checkout session id (`cs_test_…`); **unique + sparse index** |
+| `transactionId`     | String, trimmed, optional; Stripe PaymentIntent id (`pi_…`) set by the webhook; **unique + sparse index** |
 | `status`            | `"pending" \| "paid" \| "failed" \| "refunded"`, default `"pending"`         |
-| `paidAt`            | Date, default `null`                                                         |
+| `paidAt`            | Date, default `null`; set once when the webhook confirms the payment         |
 
-Indexes: `{ providerPaymentId: 1 }` unique + sparse, `{ booking: 1 }`,
+Indexes: `{ providerPaymentId: 1 }` unique + sparse, `{ transactionId: 1 }` unique +
+sparse, `{ booking: 1 }` **unique with `partialFilterExpression: { status: "paid" }`**
+(so several attempts may exist per booking but at most one can ever be `paid`),
 `{ user: 1, createdAt: -1 }`.
 
-`User`, `Turf`, `Slot` and `Booking` are exposed through the API (auth/dashboard, turf,
-slot and booking endpoints). `Payment` is defined and tested at the model layer only; it
-is reserved for the later payments stage (the model's currency default remains `"USD"`,
-while live bookings use `"INR"`).
+`User`, `Turf`, `Slot`, `Booking` and `Payment` are all exposed through the API
+(auth/dashboard, turf, slot, booking and payment endpoints). Payments are read through
+`toPublicPayment()`, which returns only safe fields plus populated booking/user
+summaries — gateway secrets never leave the server.
 
 Slot dates are stored as midnight UTC; the API converts to/from the `YYYY-MM-DD` key and
 evaluates "today" and "past" in IST. The `Slot` unique index
@@ -1584,11 +1817,11 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 
 ## Roles & access control
 
-| Role     | Dashboard URL / Stage 4 UI                                                                                                                     | API access                                                                                                                              | How it is assigned                                          |
+| Role     | Dashboard URL / UI                                                                                                                            | API access                                                                                                                              | How it is assigned                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `player` | `/dashboard/player`; `/dashboard/player/bookings` (+ `/[id]`); browse `/turfs`, `/turfs/[id]` and book via `/turfs/[id]/book`                  | Public browsing + public slots; own role dashboard; `POST /api/bookings`; own bookings, details and cancellation                         | Default for all public registrations and new Google users   |
+| `player` | `/dashboard/player`; `/dashboard/player/bookings` (+ `/[id]`), `/dashboard/player/payments`; browse `/turfs`, `/turfs/[id]` and book via `/turfs/[id]/book` | Public browsing + public slots; own role dashboard; `POST /api/bookings`; own bookings, details and cancellation; `POST /api/payments/checkout`; own payments, payment details and booking payment lookup | Default for all public registrations and new Google users   |
 | `owner`  | `/dashboard/owner`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + `/api/turfs/manage*`, `/api/slots/manage*` and `/api/bookings/manage*` scoped to own turfs; approve/reject/complete own-turf bookings | Demo seed or a direct DB update (admin user UI comes later) |
-| `admin`  | `/dashboard/admin`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`)                                                          | Public browsing + management endpoints for every turf, slot and booking; can view any booking, cancel any booking, approve/reject/complete any booking | Demo seed or a direct DB update (admin user UI comes later) |
+| `admin`  | `/dashboard/admin`; `turfs` (+ `/new`, `/[id]/edit`), `slots`, `bookings` (+ `/[id]`), `payments`                                               | Public browsing + management endpoints for every turf, slot and booking; can view any booking, cancel any booking, approve/reject/complete any booking; `GET /api/payments/manage` and any payment/booking payment lookup | Demo seed or a direct DB update (admin user UI comes later) |
 
 - Public registration and Google sign-up **never** assign `owner` or `admin`.
 - `verifyToken` reads the user from MongoDB on every request, so role changes and
@@ -1642,7 +1875,10 @@ evaluates "today" and "past" in IST. The `Slot` unique index
   cookie and a matching `X-CSRF-Token` header (compared in constant time). The token is
   rotated on login/register/Google; the client keeps the latest token in memory and
   retries once if the server reports a stale token. All state-changing requests are
-  CSRF-protected, including turf, slot and booking `POST`/`PATCH`/`DELETE` calls.
+  CSRF-protected, including turf, slot, booking and payment `POST`/`PATCH`/`DELETE`
+  calls — the single exception is `POST /api/payments/webhook`, which Stripe calls
+  server-to-server (no cookies exist there) and which is protected instead by the
+  `Stripe-Signature` check on the raw body.
 - **Slot integrity** — slot creation checks opening hours, ordering, past dates (IST) and
   overlapping ranges before writing; the unique `{ turf, date, startTime }` index catches
   duplicate start times even under concurrent requests. Booked or actively-booked slots
@@ -1673,9 +1909,28 @@ evaluates "today" and "past" in IST. The `Slot` unique index
   Logout clears the cookies, but a copy of a valid JWT remains usable until it expires.
   To revoke sessions immediately, block the account (all checks read the DB) or rotate
   `JWT_SECRET`. Token blacklisting/refresh tokens are out of scope for Stage 4.
-- **No online payments yet** — bookings are request-and-approval only; no card data is
-  collected or stored, and approving a booking does not represent a payment. Payment
-  routes, checkout and payouts arrive in a later stage using the `Payment` model.
+- **Payments are server-authoritative** — `POST /api/payments/checkout` accepts only
+  `bookingId`; the amount, currency and user are read from the stored booking, so a
+  client can never set a price. Only the booking's owner (a player) may pay, and a
+  booking that is already `paid` — or whose Stripe session is already complete — is
+  refused with `409`. Repeated *Pay now* clicks re-use the open Checkout session, so a
+  double charge cannot be created from the UI.
+- **Webhook trust** — `POST /api/payments/webhook` is mounted before `express.json()`
+  and the CSRF middleware, verifies `Stripe-Signature` against the **raw body** with
+  `STRIPE_WEBHOOK_SECRET`, and returns a generic `400` on any signature failure.
+  Payment status, amount (minor units), currency and the booking link are re-checked
+  against our own records before anything is written; mismatches return `400` with no
+  state change. Duplicate deliveries are absorbed by an atomic
+  `pending/failed → paid` update. The browser success redirect is never trusted.
+- **No card data on our side** — card numbers are entered only on Stripe's hosted
+  Checkout page; TurfBook stores amounts, statuses and Stripe references
+  (`cs_…`/`pi_…`), never PANs or secrets. `STRIPE_SECRET_KEY` and
+  `STRIPE_WEBHOOK_SECRET` live in `server/.env` only (never in `NEXT_PUBLIC_*`), and
+  the server refuses live keys (`sk_live_…`/`rk_live_…`) so Stage 5 cannot move real
+  money. With Stripe unconfigured the API still boots and payment routes answer `503`.
+- **Payment visibility** — `GET /api/payments` is scoped to the caller, `GET /api/payments/manage`
+  is admin-only, and single-payment lookups return `403` to anyone who is neither the
+  payer nor an admin.
 - **No slot cleanup job** — past slots remain in the database for booking history; the
   public API simply stops offering them and past bookings cannot be cancelled.
 - **Image URLs** — owners paste arbitrary `http(s)` image URLs; the client renders them
@@ -1684,8 +1939,9 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 - **Demo seed** — `npm run seed` writes known credentials, demo turfs and demo slots. Use
   it only for local development or demos; set `SEED_DEMO_PASSWORD` or skip seeding in
   production.
-- **Secrets** — keep `JWT_SECRET`, database credentials and any future Stripe secrets in
-  `.env` files only. `.env.example` files are templates and must not contain secrets.
+- **Secrets** — keep `JWT_SECRET`, database credentials and the Stripe keys
+  (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) in `.env` files only. `.env.example`
+  files are templates and must not contain secrets.
 
 ---
 
@@ -1704,7 +1960,10 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 | `/dashboard`                             | Signed-in users    | Forwards to the user's role dashboard; guests are sent to `/login?next=/dashboard`                    |
 | `/dashboard/player`                      | `player` only      | Player overview with My bookings / Browse turfs CTAs                                                  |
 | `/dashboard/player/bookings`             | `player` only      | My bookings: status filter, summary, pagination, cancel dialog, links to details                      |
-| `/dashboard/player/bookings/[id]`        | `player` only      | Booking details: slot, turf, price, status timeline, cancel action when eligible                      |
+| `/dashboard/player/bookings/[id]`        | `player` only      | Booking details: slot, turf, price, status timeline, **Pay now** panel with payment status, cancel action when eligible |
+| `/dashboard/player/payments`             | `player` only      | Payment history: status summary chips, URL filters, pagination, transaction ids, links to bookings                      |
+| `/payments/success`                      | Public             | Stripe return URL: re-reads `?paymentId=` from the API and shows paid / confirming / failed states (never trusts the redirect) |
+| `/payments/cancelled`                    | Public             | Stripe return URL: explains that nothing was charged and links back to the booking (`?bookingId=`)                      |
 | `/dashboard/owner`                       | `owner` only       | Owner overview with Manage slots / Booking requests CTAs                                              |
 | `/dashboard/owner/slots`                 | `owner` only       | Slot management: filters (turf/date/status), create, inline edit, block/unblock, delete; booked slots locked |
 | `/dashboard/owner/bookings`              | `owner` only       | Booking requests for own turfs: summary cards, status filter, pagination, approve/reject/cancel actions |
@@ -1712,7 +1971,8 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 | `/dashboard/admin`                       | `admin` only       | Admin overview with All bookings / Manage slots CTAs                                                  |
 | `/dashboard/admin/slots`                 | `admin` only       | Slot management across every venue (same tools as owner, admin scope)                                 |
 | `/dashboard/admin/bookings`              | `admin` only       | All bookings overview: summary cards, status/turf filters, pagination, every lifecycle action         |
-| `/dashboard/admin/bookings/[id]`         | `admin` only       | Any booking's details with admin actions (approve, reject, complete, cancel)                          |
+| `/dashboard/admin/bookings/[id]`         | `admin` only       | Any booking's details with admin actions (approve, reject, complete, cancel) and its payment status  |
+| `/dashboard/admin/payments`              | `admin` only       | Every payment record: summary cards, status filter, pagination, player/booking/transaction details    |
 | `/dashboard/owner/turfs`                 | `owner` only       | Manage own turfs: filters, visibility status, sorting, pagination, edit / view / delete               |
 | `/dashboard/owner/turfs/new`             | `owner` only       | Create a turf (five-section form with inline validation)                                              |
 | `/dashboard/owner/turfs/[id]/edit`       | `owner` only       | Edit an own turf; shows clear 403/404/error states instead of an empty form                           |
@@ -1722,7 +1982,8 @@ evaluates "today" and "past" in IST. The `Slot` unique index
 
 Next.js 16 `cacheComponents` is enabled: routes that read `usePathname()` or
 `useSearchParams()` (`Navbar`, `TurfBrowse`, `TurfManager`, `SlotManager`,
-`BookingManager`, `MyBookings`, `BookingConfirm`, `TurfSlots`, filter controls) are
+`BookingManager`, `MyBookings`, `BookingConfirm`, `TurfSlots`, `PaymentHistory`,
+`PaymentResult`, filter controls) are
 wrapped in `<Suspense>` boundaries with static fallbacks, and dynamic route pages resolve
 `params` (and `searchParams` where needed) inside a `<Suspense>` child. The home page and
 public layout wrap the path-aware `Navbar` with a static `NavbarFallback`; every dashboard
@@ -1878,6 +2139,37 @@ skeleton fallbacks.
   `ConfirmDialog` gained configurable labels, busy state and inline error support for
   cancel/approve/reject/complete/delete confirmations.
 
+### Payments (Stage 5)
+
+- **`src/lib/payments.ts`** — payment types, `PAYMENT_STATUS_META` (label, description
+  and badge classes for `pending/paid/failed/refunded`), `formatAmount()` (Intl currency
+  formatting), URL filter helpers and the API calls: `createCheckoutSession`,
+  `getMyPayments`, `getAllPayments`, `getPayment` and `getBookingPayment`.
+  `lib/bookings.ts` gained `Booking.paymentStatus` and `canPayForBooking()` (payable
+  while `pending`/`approved` and not yet `paid`).
+- **Pay now (`PaymentPanel`)** — rendered inside the payment summary card of
+  `BookingDetailsPage`. Players see the latest attempt (`not paid yet`, `checkout
+  started`, `last attempt not completed`, or `paid` with amount, `paidAt` and
+  `transactionId`), a **Pay now · ₹amount** button that calls
+  `POST /api/payments/checkout` and performs a full-page redirect to Stripe's `url`, an
+  inline `InlineError` for API failures (including the `503` "payments not configured"
+  message) and an explanatory note that only the webhook confirms payments. Owners and
+  admins get a read-only status line instead.
+- **List shortcut** — `MyBookings` rows show a **Paid** pill or a **Pay now** link for
+  eligible bookings, so payment status is visible without opening the details page.
+- **Result pages (`PaymentResult`)** — `/payments/success` re-reads `?paymentId=` from
+  the API (signed in) and renders paid / still confirming / failed states plus amount,
+  transaction id and booking reference; `/payments/cancelled` explains that nothing was
+  charged and links back to the booking. Guests, invalid links and API failures all get
+  explicit cards instead of a blank page.
+- **History (`PaymentHistory`)** — shared by `/dashboard/player/payments`
+  (`scope="mine"`) and `/dashboard/admin/payments` (`scope="all"`): status summary
+  cards driven by `summary`, URL-driven `status`/`page` filters, pagination, loading
+  skeletons, empty/error states, and rows with status badge, amount, turf, slot window,
+  created/paid timestamps, transaction id (and player name/email for admins).
+- **`PaymentStatusBadge`** — same pill pattern as `BookingStatusBadge`, using the
+  literal Tailwind classes from `PAYMENT_STATUS_META`.
+
 ### API client & CSRF
 
 `src/lib/api.ts` is a small `fetch` wrapper:
@@ -1903,32 +2195,31 @@ explanatory hint, so email/password login always works.
 
 ### Landing page
 
-The Stage 1 landing page is preserved and updated for Stage 4:
+The Stage 1 landing page is preserved and updated for Stage 5:
 
 1. **Sticky, auth-aware navbar** — logo, **Browse turfs** link (`/turfs`), section links,
    and **Log in** / **Get started** for guests or **Dashboard** when signed in (also in
    the mobile menu).
-2. **Hero** — headline, Stage 4 copy (pick an open slot, send a request, owner confirms;
-   online payments up next), highlights ("Verified turf listings", "Live slot
-   availability", "Owner approval on every booking"), **Browse turfs** and **For owners**
-   CTAs, and SVG pitch preview.
+2. **Hero** — headline, Stage 5 copy (pick an open slot, pay securely, owner confirms),
+   highlights ("Verified turf listings", "Live slot availability", "Payments by Stripe
+   Checkout"), **Browse turfs** and **For owners** CTAs, and SVG pitch preview.
 3. **Sports marquee** — scrolling green ticker (disabled for reduced motion).
 4. **How it works**, **Features**, **Roles**, **For turf owners** — updated for live slot
-   availability, booking requests and owner approvals; **Features** now includes "Live
-   slots & booking requests", and online payments are clearly marked as the next phase.
-5. **FAQ** — native `<details>` accordion with Stage 4 answers (how bookings work, slot
-   rules, what owners and admins can do, stage roadmap, payments later).
+   availability, booking requests, owner approvals and Stripe Checkout; **Features** now
+   includes "Payments with Stripe Checkout" and "Payment history for players and admins".
+5. **FAQ** — native `<details>` accordion with Stage 5 answers (how bookings work, how
+   payments work, slot rules, what owners and admins can do, stage roadmap).
 6. **Get started** — build roadmap: Stage 1 Foundation **live**, Stage 2 Accounts &
-   Access **live**, Stage 3 Turfs & Directory **live**, Stage 4 Slots & Bookings **live**
-   ("online payments next"), plus CTAs to create an account and browse turfs.
+   Access **live**, Stage 3 Turfs & Directory **live**, Stage 4 Slots & Bookings **live**,
+   Stage 5 Stripe Payments **live**, plus CTAs to create an account and browse turfs.
 7. **Footer** — brand copy, links to `/turfs`, `/dashboard/owner`, `/register`, owner
-   links, and stage status "Stage 4 · Slots & bookings live".
+   links, and stage status "Stage 5 · Stripe payments live".
 
 Design tokens and fonts are unchanged from Stage 1 (navy/pitch green palette defined in
 `client/src/app/globals.css` under `@theme`; Barlow Condensed display, Geist body, Geist
 Mono labels). `src/lib/ui.ts` centralizes the shared button class strings used across the
-turf, slot and booking pages. Dashboard content (`DashboardShell`, `RoleDashboard`,
-`RoleDashboard` API copy) is updated for Stage 4 role actions and navigation.
+turf, slot, booking and payment pages. Dashboard content (`DashboardShell`, `RoleDashboard`)
+is updated for Stage 5 role actions, navigation and payment history.
 
 ---
 
@@ -1947,32 +2238,42 @@ Request
       ├── /api/slots     → public GET /:id
       │                  → /manage, /manage/:id, POST /, PATCH /:id, DELETE /:id:
       │                    verifyToken → checkBlocked → authorizeRoles("owner", "admin") → Zod → controller → service
-      └── /api/bookings  → POST / (player only), GET /, GET /:id, PATCH /:id/cancel (signed-in)
+      ├── /api/bookings  → POST / (player only), GET /, GET /:id, PATCH /:id/cancel (signed-in)
                          → /manage, /manage/:id, PATCH /:id/approve|reject|complete:
                            verifyToken → checkBlocked → authorizeRoles("owner", "admin") → Zod → controller → service
+      └── /api/payments  → POST /checkout (player only), GET /, GET /:id, GET /booking/:bookingId (signed-in)
+                         → /manage (admin only): verifyToken → checkBlocked → authorizeRoles(...) → Zod → controller → service
+                         → POST /webhook: mounted in app.ts BEFORE express.json()/CSRF — raw Buffer →
+                           stripe.webhooks.constructEvent → controller → service (no cookies, no CSRF)
   → success: { success: true, message, data }
   → unknown route: notFoundHandler (404)
   → thrown error: errorHandler (AppError | Zod | Mongoose | duplicate key | 500)
 ```
 
-- **`config/`** — environment validation (`env.ts`), database lifecycle (`database.ts`)
-  and Google token verification (`google.ts`).
+- **`config/`** — environment validation (`env.ts`), database lifecycle (`database.ts`),
+  Google token verification (`google.ts`) and the lazy Stripe client (`stripe.ts`, with
+  `setStripeForTests()` so tests can stub network calls).
 - **`constants/`** — shared enums (`USER_ROLES`, `USER_STATUSES`, `SPORTS`,
   `TURF_SORT_OPTIONS`, `TURF_STATUS_FILTERS`, `SLOT_STATUSES`, `BOOKING_STATUSES`,
-  `ACTIVE_BOOKING_STATUSES`, `BOOKING_CURRENCY`, `PAYMENT_STATUSES`, …) used by models
+  `ACTIVE_BOOKING_STATUSES`, `PAYABLE_BOOKING_STATUSES`, `BOOKING_CURRENCY`,
+  `PAYMENT_STATUSES`, …) used by models
   and validators.
-- **`models/`** — Mongoose schemas. `User` hides secrets by default; `Turf`, `Slot` and
-  `Booking` are exposed through their modules; `Payment` is ready for the payments stage.
+- **`models/`** — Mongoose schemas. `User` hides secrets by default; `Turf`, `Slot`,
+  `Booking` and `Payment` are exposed through their modules.
 - **`middleware/`** — `csrfProtection` (global on `/api`), `authRateLimiter`,
   `verifyToken` (JWT → fresh DB user), `checkBlocked`, `authorizeRoles`,
   `validateRequest` (body, params and query; parsed query is stored on
   `res.locals.query` because Express 5 `req.query` is read-only) and the central
   `errorHandler`.
 - **`modules/<feature>/`** — each feature owns its routes, controller, service and
-  validation. Stage 4 has `auth`, `turfs`, `slots`, `bookings` and `dashboard` modules
+  validation. The app has `auth`, `turfs`, `slots`, `bookings`, `payments` and
+  `dashboard` modules
   alongside `health`. `turf.routes.ts`, `slot.routes.ts` and `booking.routes.ts` register
   static `/manage` routes before `/:id` so `manage` is never treated as a resource id,
   and the public turf-slot route is registered last in `turf.routes.ts`.
+- **`payment.routes.ts`** exports two routers: `paymentRouter` (session-guarded routes,
+  static paths registered before `/:id`) and `stripeWebhookRouter`, which `app.ts` mounts
+  at `/api/payments/webhook` before the JSON parser and CSRF middleware.
 - **`slot.service.ts`** — validates turf ownership, past dates (IST), opening-hours
   bounds, ordering and overlaps (`startTime < newEnd && endTime > newStart`); maps the
   unique-index duplicate-key error to a friendly `409`; locks booked slots from edits and
@@ -1982,10 +2283,16 @@ Request
   creates the booking inside `runInTransaction`, computes `totalAmount`/`INR` on the
   server, exposes scoped list queries with `$group` summary counts, and performs every
   transition with a conditional `findOneAndUpdate` on the expected current status.
+- **`payment.service.ts`** — checks Stripe readiness (`503` when unconfigured), loads the
+  player's payable booking, prices it server-side, re-uses an open Checkout session (or
+  blocks with `409` when Stripe already completed one), keeps one `Payment` per booking as
+  attempts, serves the scoped list/detail queries with `$group` summaries, and processes
+  verified webhook events (`completed` → verify amount/currency/booking, atomic
+  `pending/failed → paid`, then flip `Booking.paymentStatus`; `expired` → `failed`).
 - **`utils/`** — `AppError`, `bookingTime` (`parseDateOnly`, `formatDateOnly`,
   `todayDateOnly`, `isPastDateOnly` — IST calendar rules), cookie helpers, JWT helpers,
   bcrypt helpers, duration parsing, `toPublicUser`, `toPublicTurf`, `toPublicSlot`,
-  `toPublicBooking`, and `transaction.ts` (`runInTransaction`, which detects replica-set/
+  `toPublicBooking`, `toPublicPayment`, and `transaction.ts` (`runInTransaction`, which detects replica-set/
   sharded support via `hello` and falls back to no session on standalone MongoDB).
 - **`scripts/seed.ts`** — CLI seed script; run via `npm run seed`. It upserts the demo
   users and demo turfs with `findOne` + `save`/`create` so full document validation runs
@@ -2007,20 +2314,20 @@ imports end in `.js` (for example `./config/env.js`) even though the source file
 
 | Check                                                            | Result                                                        |
 | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `server`: `npm run lint`, `npm run typecheck`                    | Pass (including the Stage 4 seed-script update)               |
-| `server`: `npm test` (builds first)                              | **99 / 99 tests pass** (in-memory MongoDB, sequential)        |
-| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass with no warnings; production build generates 27 pages/route entries, including `/turfs/[id]/book`, player bookings, and owner/admin slot and booking routes (dynamic routes partially prerendered) |
+| `server`: `npm run lint`, `npm run typecheck`                    | Pass (including the Stage 5 payments module and seed script)  |
+| `server`: `npm test` (builds first)                              | **116 / 116 tests pass** (in-memory MongoDB, sequential; 16 of them payment/webhook tests) |
+| `client`: `npm run lint`, `npm run typecheck`, `npm run build`    | Pass with no warnings; production build generates 31 page/route entries, including `/turfs/[id]/book`, player bookings, owner/admin slot and booking routes, and the new `/payments/success`, `/payments/cancelled`, `/dashboard/player/payments` and `/dashboard/admin/payments` routes (dynamic routes partially prerendered) |
 | Seed script against the local development database (Stage 3 run) | First run created 3 users + 4 turfs; second run updated the same 4 turfs (no duplicates) |
 | Public API after seeding (`GET /api/turfs`, Stage 3 run)         | Returned 3 active turfs, excluded the hidden one, owner shape `{ id, name }` |
 | Page smoke checks against local dev servers (Stage 3 run)        | `/`, `/turfs`, `/turfs/<id>`, `/turfs/not-a-valid-id`, `/dashboard/owner/turfs`, `/dashboard/owner/turfs/new`, `/dashboard/admin/turfs` all returned `200` with expected titles and no error markup |
 
-For the final Stage 4 run, local MongoDB was not running, so the seed script's new
-demo-slot section was verified with typecheck/lint and its idempotent `$setOnInsert` logic
-was reviewed rather than executed against a local database; run `npm run seed` after
-starting MongoDB to load the upcoming demo slots. The booking/slot logic itself is covered
-end-to-end by the in-memory MongoDB test suite below. Stage 4 UI was verified through
-lint, typecheck, the production build and the API test suite; a full Stage 4 browser
-walkthrough was not automated in this environment.
+For the final Stage 5 run, local MongoDB was not running, so the seed script was verified
+with typecheck/lint rather than executed against a local database. All payment logic
+(creation, amount calculation, webhook verification, idempotency and permissions) is
+covered end-to-end by the in-memory MongoDB test suite below using a fake Stripe client
+with real signature generation. Stage 5 UI was verified through lint, typecheck, the
+production build and the API test suite; a full Stage 5 browser walkthrough was not
+automated in this environment (it would need live Stripe test credentials).
 
 Backend test coverage by file:
 
@@ -2100,6 +2407,18 @@ Backend test coverage by file:
   players for one slot yield exactly one success and no double booking; concurrent
   requests from the same player cannot double book; concurrent approve and reject on the
   same pending booking let exactly one win while the slot and booking stay consistent.
+- **`payments.test.ts`** (16 tests) — Stripe unconfigured returns `503` on every payment
+  endpoint; a player creates a checkout session for their own eligible booking with a
+  server-calculated amount (client-supplied amounts are ignored), a `pending` payment and
+  safe public shapes; guests, players paying someone else's booking, unknown bookings,
+  inactive turfs and non-payable bookings are rejected; creating a second checkout for an
+  already-paid booking returns `409` while an open session is reused; a completed session
+  webhook flips `pending → paid`, marks the booking `paid` and is idempotent for duplicate
+  deliveries; amount, currency and booking mismatches are rejected with `400` and change no
+  state; `checkout.session.expired` marks the attempt `failed` and releases the booking for
+  retry; tampered/invalid webhook signatures are rejected before any state change; players
+  see only their own payment history and payment details while admins see all; refunds,
+  `unknown` statuses and management routes are role-restricted.
 
 ### Browser walkthrough (Stage 2)
 
@@ -2127,14 +2446,20 @@ demo accounts. **25 browser checks passed**:
 
 Stage 3 UI was verified through lint, typecheck, the production build, the API test
 suite and server-rendered page smoke checks listed above. Stage 4 UI was verified through
-lint, typecheck, the production build (all 27 route entries including the new slot and
-booking pages) and the full backend test suite (99 tests, including slot, booking,
-authorization and concurrency coverage). A full Stage 3 or Stage 4 browser walkthrough
-was not automated in this environment.
+lint, typecheck, the production build (all route entries including the new slot and
+booking pages) and the full backend test suite (slot, booking, authorization and
+concurrency coverage). Stage 5 UI was verified through lint, typecheck, the production
+build (all 31 route entries including the payment result and history pages) and the full
+backend test suite (116 tests, including checkout, webhook, idempotency, amount-mismatch
+and authorization coverage). A full Stage 3, Stage 4 or Stage 5 browser walkthrough was
+not automated in this environment.
 
 Not covered by automation: a real Google account consent flow (needs live Google
+credentials and a human) and a real Stripe Checkout redirect (needs live Stripe test
 credentials and a human). The server-side Google flow is covered by mocked
-`verifyIdToken` tests, and the unconfigured fallback is covered in the browser.
+`verifyIdToken` tests, and the unconfigured fallback is covered in the browser. The
+payment flow is covered by the webhook test suite, which uses a fake Stripe client with
+real signature generation.
 
 ---
 
@@ -2200,6 +2525,22 @@ credentials and a human). The server-side Google flow is covered by mocked
   listed under **Authorized JavaScript origins** for that OAuth client.
 - **`503` from `POST /api/auth/google`** — the server was started without
   `GOOGLE_CLIENT_ID`. Add it and restart.
+- **`503` "Online payments are not configured on the server."** — `STRIPE_SECRET_KEY`
+  is empty in `server/.env`. Add a Stripe **test** key (`sk_test_…` / `rk_test_…`) and
+  restart the API. Live keys are rejected on startup, and the key is never sent to the
+  browser.
+- **`503` "Stripe webhooks are not configured on the server."** — `STRIPE_WEBHOOK_SECRET`
+  is empty. Start the Stripe CLI listener to get one:
+  `stripe listen --forward-to localhost:5001/api/payments/webhook`, then copy the printed
+  `whsec_…` into `server/.env` and restart.
+- **Webhook returns `400` "Webhook signature verification failed"** — the signing secret
+  does not match the sender. Use the `whsec_…` from the currently running
+  `stripe listen` session (it changes each start) or from the endpoint configured in the
+  Stripe dashboard, and restart the API after changing it.
+- **No "Pay now" button on a booking** — payments are only offered for the player's own
+  `pending`/`approved` bookings on an active turf that are not already paid (and only once
+  Stripe is configured). Cancelled, rejected, completed and already-paid bookings never
+  show it.
 - **`403` "Invalid or missing CSRF token"** — non-GET requests need both the
   `turfbook_csrf` cookie and a matching `X-CSRF-Token` header. The bundled client handles
   this automatically; for curl, fetch `/api/auth/csrf` with a cookie jar and send the
@@ -2215,7 +2556,8 @@ credentials and a human). The server-side Google flow is covered by mocked
   outside of `<Suspense>`"** — with Next.js 16 `cacheComponents`, any client component
   reading those hooks must sit inside a `<Suspense>` boundary with a fallback. Keep the
   existing wrappers around `Navbar`, `TurfBrowse`, `TurfManager`, `TurfSlots`,
-  `SlotManager`, `MyBookings`, `BookingManager`, `BookingConfirm` and every dashboard page.
+  `SlotManager`, `MyBookings`, `BookingManager`, `BookingConfirm`, `PaymentResult` and
+  every dashboard page.
 - **Browser CORS error** — `CLIENT_URL` must exactly match the origin shown in the
   browser (scheme + host + port), e.g. `http://localhost:3000`; credentials are only
   allowed for that origin.
@@ -2233,12 +2575,11 @@ credentials and a human). The server-side Google flow is covered by mocked
 
 ## What's next
 
-- **Stage 5 — Payments & Payouts** — Stripe Sandbox checkout for approved bookings,
-  payment records using the existing `Payment` model, refund handling when a paid booking
-  is cancelled, owner earnings/payout views and admin payment oversight. Stages 1–4
-  intentionally collect no card data and process no money.
+- **Stage 6 — Payouts & owner earnings** — Stripe Connect or manual payout records for
+  owners, refund handling when a paid booking is cancelled, and richer admin payment
+  oversight. Stage 5 covers checkout, verification and payment history in test mode.
 - **Later phases** — admin user-management screens, profile/account settings, password
   reset/email verification, recurring or bulk slot generation and image uploads.
 
-Built for the Web Instructor Trainee assessment. Stages 1–4 complete; online payment
-processing is intentionally deferred to Stage 5.
+Built for the Web Instructor Trainee assessment. Stages 1–5 complete; payments run
+against Stripe in **test mode** only, so no real money moves.

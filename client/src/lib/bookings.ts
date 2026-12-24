@@ -222,6 +222,11 @@ export interface Booking {
   status: BookingStatus;
   totalAmount: number;
   currency: string;
+  /**
+   * Stage 5: "paid" once the Stripe webhook confirmed the payment. Pending and
+   * approved bookings can still be "unpaid" and show a Pay now button.
+   */
+  paymentStatus: "unpaid" | "paid";
   cancelledAt: string | null;
   user: BookingUser;
   turf: BookingTurf;
@@ -379,6 +384,17 @@ export function canCancelBooking(
   }
   if (!booking.slot) return false;
   return booking.slot.date >= today;
+}
+
+/**
+ * Stage 5: a player can pay online while the booking is still payable
+ * (pending/approved) and the Stripe webhook has not marked it paid yet.
+ */
+export function canPayForBooking(
+  booking: Pick<Booking, "status" | "paymentStatus">,
+): boolean {
+  if (booking.paymentStatus === "paid") return false;
+  return booking.status === "pending" || booking.status === "approved";
 }
 
 /** A slot with any status other than "available" cannot be booked. */

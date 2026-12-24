@@ -48,7 +48,19 @@ const STAGES = [
     items: [
       "Owner slot management with overlap protection",
       "Player booking requests, approvals & cancellations",
-      "Admin booking overview — online payments next",
+      "Admin booking overview with full history",
+    ],
+  },
+  {
+    number: "05",
+    title: "Payments",
+    status: "Live now",
+    state: "live",
+    description: "Stripe Checkout in test mode, confirmed by signed webhooks.",
+    items: [
+      "Pay now button that opens Stripe Checkout",
+      "Server-verified payments — redirects are never trusted",
+      "Player payment history and admin payment records",
     ],
   },
 ] as const;
@@ -82,10 +94,10 @@ export function GetStarted() {
               Ready for <span className="text-pitch-400">kickoff?</span>
             </>
           }
-          description="TurfBook is rolling out in focused stages. Here is what is live today — and what is next on the roadmap."
+          description="TurfBook is rolling out in focused stages. Every stage below is live today."
         />
 
-        <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:mt-16 xl:grid-cols-4">
+        <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:mt-16">
           {STAGES.map((stage) => (
             <li
               key={stage.number}

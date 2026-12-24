@@ -26,11 +26,11 @@ export function Footer() {
             <p className="mt-5 text-sm leading-relaxed text-mist-300">
               The home ground for your next game. TurfBook makes finding,
               booking and managing sports turfs simple for players, owners and
-              admins — with online payments up next.
+              admins — with secure online payments built in.
             </p>
             <p className="mt-5 inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-pitch-400 uppercase">
               <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-              Stage 4 · Slots &amp; bookings live
+              Stage 5 · Bookings &amp; test payments live
             </p>
           </div>
 

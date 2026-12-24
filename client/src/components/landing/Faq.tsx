@@ -5,7 +5,7 @@ const FAQS = [
   {
     question: "What is TurfBook?",
     answer:
-      "TurfBook is a sports turf booking platform that brings players, turf owners and admins onto one simple, modern web app. Today it includes a public turf directory, turf and slot management, and a full booking request loop for players, owners and admins; online payments are on the way.",
+      "TurfBook is a sports turf booking platform that brings players, turf owners and admins onto one simple, modern web app. It includes a public turf directory, turf and slot management, a full booking request loop, and online payments through Stripe Checkout in test mode.",
   },
   {
     question: "How do I find a turf on TurfBook?",
@@ -20,12 +20,17 @@ const FAQS = [
   {
     question: "What can admins do?",
     answer:
-      "Admins have full access to every listing, slot and booking on TurfBook from the admin dashboard. They can search, filter, edit or delete turfs, manage slots for any venue, and approve, reject, cancel or complete bookings. Online payment controls arrive in a later phase.",
+      "Admins have full access to every listing, slot and booking on TurfBook from the admin dashboard. They can search, filter, edit or delete turfs, manage slots for any venue, approve, reject, cancel or complete bookings, and review every payment record with its Stripe status.",
   },
   {
     question: "Is TurfBook available right now?",
     answer:
-      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and the landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 added the public turf directory, detailed venue pages and full turf management. Stage 4 — live now — brings hourly slot management, booking requests, owner approvals and cancellations. Online payments and payouts are planned for a later stage.",
+      "Yes — TurfBook is built in stages. Stage 1 delivered the foundation and the landing page. Stage 2 added secure accounts: email/password login, Google sign-in and role-protected dashboards. Stage 3 added the public turf directory, detailed venue pages and full turf management. Stage 4 brought hourly slot management, booking requests, owner approvals and cancellations. Stage 5 — live now — adds Stripe Checkout payments in test mode, webhook verification and payment history.",
+  },
+  {
+    question: "How do online payments work?",
+    answer:
+      "Players press Pay now on a booking and are sent to Stripe Checkout (test mode, no real money). TurfBook never trusts the browser redirect: only a signature-verified webhook from Stripe marks a payment as paid, so amounts, currencies and duplicate events are all checked on the server.",
   },
 ];
 

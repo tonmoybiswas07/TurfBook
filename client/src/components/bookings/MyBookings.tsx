@@ -16,7 +16,9 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   ArrowRightIcon,
   CalendarCheckIcon,
+  CheckIcon,
   ClockIcon,
+  CreditCardIcon,
   MapPinIcon,
   SearchIcon,
 } from "@/components/ui/Icons";
@@ -26,6 +28,7 @@ import {
   BOOKING_STATUS_META,
   bookingFiltersToHref,
   canCancelBooking,
+  canPayForBooking,
   cancelBooking,
   formatDateKey,
   formatSlotTime,
@@ -190,7 +193,7 @@ export function MyBookings() {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-3.5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-pitch-300 uppercase">
             <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-            Stage 4 · Player bookings
+            Stage 5 · Player bookings
           </p>
           <h1 className="mt-4 font-display text-4xl leading-none font-extrabold tracking-tight text-white uppercase sm:text-5xl">
             My bookings
@@ -420,6 +423,20 @@ export function MyBookings() {
                     </div>
 
                     <div className="flex shrink-0 flex-wrap gap-2 lg:flex-col lg:items-stretch">
+                      {booking.paymentStatus === "paid" ? (
+                        <span className="inline-flex items-center justify-center gap-1.5 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-4 py-2 font-mono text-[10px] tracking-[0.16em] text-pitch-200 uppercase">
+                          <CheckIcon className="size-3.5" />
+                          Paid
+                        </span>
+                      ) : canPayForBooking(booking) ? (
+                        <Link
+                          href={detailHref}
+                          className={`${PRIMARY_BUTTON} px-4 py-2`}
+                        >
+                          <CreditCardIcon className="size-4" />
+                          Pay now
+                        </Link>
+                      ) : null}
                       <Link
                         href={detailHref}
                         className={`${SECONDARY_BUTTON} px-4 py-2`}

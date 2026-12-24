@@ -1,6 +1,8 @@
 import { Schema, model, type HydratedDocument, type Types } from "mongoose";
 import {
+  BOOKING_PAYMENT_STATUSES,
   BOOKING_STATUSES,
+  type BookingPaymentStatus,
   type BookingStatus,
 } from "../constants/booking.js";
 
@@ -14,6 +16,8 @@ export interface IBooking {
   status: BookingStatus;
   totalAmount: number;
   currency: string;
+  /** "paid" only after Stripe confirms the payment via webhook (Stage 5). */
+  paymentStatus: BookingPaymentStatus;
   cancelledAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -58,6 +62,14 @@ const bookingSchema = new Schema<IBooking>(
       uppercase: true,
       trim: true,
       match: [/^[A-Z]{3}$/, "Currency must be a 3-letter ISO code, e.g. INR"],
+    },
+    paymentStatus: {
+      type: String,
+      enum: {
+        values: BOOKING_PAYMENT_STATUSES,
+        message: "Payment status must be unpaid or paid",
+      },
+      default: "unpaid",
     },
     cancelledAt: { type: Date, default: null },
   },

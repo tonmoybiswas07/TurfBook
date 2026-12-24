@@ -24,7 +24,7 @@ const STEPS = [
     number: "03",
     title: "Book & play",
     description:
-      "Pick an open slot and send a booking request. The turf owner approves it and your game is on — pay at the venue. Online payments arrive in a later phase.",
+      "Pick an open slot and send a booking request. The turf owner approves it, then you pay securely online through Stripe Checkout — your booking is confirmed the moment the payment is verified.",
     icon: CreditCardIcon,
   },
 ];

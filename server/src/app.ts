@@ -5,6 +5,7 @@ import { env } from "./config/env.js";
 import { csrfProtection } from "./middleware/csrfProtection.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFoundHandler } from "./middleware/notFoundHandler.js";
+import { stripeWebhookRouter } from "./modules/payments/payment.routes.js";
 import { apiRouter } from "./routes/index.js";
 
 export const app = express();
@@ -24,12 +25,24 @@ app.use(
   }),
 );
 
+// Stripe webhooks arrive server-to-server with no cookies at all. The raw
+// body is required to verify the Stripe-Signature header, and there is no
+// CSRF token to check — so this route is mounted BEFORE express.json() and
+// the CSRF middleware (both would otherwise break it).
+app.use(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  stripeWebhookRouter,
+);
+
 // Parse JSON and URL-encoded request bodies, plus cookies.
+// (Webhook requests are already parsed as a Buffer above and are skipped.)
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// CSRF protection for every state-changing /api request (double-submit cookie).
+// CSRF protection for every state-changing /api request (double-submit
+// cookie). The Stripe webhook above is already handled by then.
 app.use("/api", csrfProtection);
 
 // All API routes live under /api.

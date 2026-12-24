@@ -39,8 +39,8 @@ export function Hero() {
           <p className="mt-6 max-w-xl text-base leading-relaxed text-mist-300 sm:text-lg">
             TurfBook connects players with verified sports turfs nearby — pick
             an open slot, send a request and let the owner confirm. Owners get
-            one dashboard for turfs, slots and bookings. Online payments are up
-            next.
+            one dashboard for turfs, slots and bookings, and players pay
+            securely online with Stripe Checkout.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

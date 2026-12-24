@@ -13,6 +13,7 @@ import {
   SlotStatusBadge,
 } from "@/components/bookings/BookingStatusBadge";
 import { TurfImage } from "@/components/turfs/TurfImage";
+import { PaymentPanel } from "@/components/payments/PaymentPanel";
 import { ErrorState } from "@/components/turfs/TurfStates";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
@@ -21,7 +22,6 @@ import {
   ClockIcon,
   LoaderIcon,
   MapPinIcon,
-  ShieldCheckIcon,
   UsersIcon,
 } from "@/components/ui/Icons";
 import { ApiError } from "@/lib/api";
@@ -366,7 +366,7 @@ export function BookingDetailsPage({
       <header>
         <p className="inline-flex items-center gap-2 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-3.5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-pitch-300 uppercase">
           <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-          Stage 4 · Booking reference
+          Stage 5 · Booking reference
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="font-display text-4xl leading-none font-extrabold tracking-tight text-white uppercase sm:text-5xl">
@@ -523,16 +523,7 @@ export function BookingDetailsPage({
               Currency {booking.currency}
             </p>
 
-            <p className="mt-5 flex items-start gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs leading-relaxed text-mist-300">
-              <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-pitch-400" />
-              {booking.status === "pending"
-                ? "The slot is held for you while the turf owner reviews this request. No payment is collected online."
-                : booking.status === "approved"
-                  ? "Your slot is confirmed. Pay the turf directly at the venue — no online payment is collected here."
-                  : booking.status === "completed"
-                    ? "This game has been marked as completed. No online payment was collected on TurfBook."
-                    : "No payment is collected online on TurfBook in this stage."}
-            </p>
+            <PaymentPanel booking={booking} role={role} />
 
             {canApprove || canReject || canComplete || canPlayerCancel || canAdminCancel ? (
               <div className="mt-6 space-y-3">

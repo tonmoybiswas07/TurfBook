@@ -362,7 +362,7 @@ export function BookingConfirm({ turfId, slotId }: BookingConfirmProps) {
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-mist-300">Online payment</dt>
                 <dd className="text-xs font-medium text-mist-200">
-                  Not required
+                  Pay from your booking page
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-4">
@@ -375,8 +375,9 @@ export function BookingConfirm({ turfId, slotId }: BookingConfirmProps) {
 
             <p className="mt-4 flex items-start gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs leading-relaxed text-mist-300">
               <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-pitch-400" />
-              No payment is collected online. The turf owner approves or rejects
-              your request; you settle the amount at the venue.
+              No payment is taken on this screen. The turf owner reviews your
+              request, and you can pay securely online with Stripe Checkout from
+              your booking page.
             </p>
 
             {formError ? (

@@ -166,7 +166,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-pitch-400/30 bg-pitch-400/10 px-3.5 py-1.5 font-mono text-[10px] tracking-[0.2em] text-pitch-300 uppercase">
             <span aria-hidden className="size-1.5 rounded-full bg-pitch-400" />
-            Stage 4 · {ROLE_LABELS[role]} workspace
+            Stage 5 · {ROLE_LABELS[role]} workspace
           </p>
           <h1 className="mt-4 font-display text-4xl leading-none font-extrabold tracking-tight text-white uppercase sm:text-5xl">
             {data.title}

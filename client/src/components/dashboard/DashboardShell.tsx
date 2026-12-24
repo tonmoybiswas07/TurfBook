@@ -49,6 +49,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       ? [
           { label: "Overview", href: basePath },
           { label: "My bookings", href: `${basePath}/bookings` },
+          { label: "Payments", href: `${basePath}/payments` },
           { label: "Browse turfs", href: "/turfs" },
         ]
       : user.role === "admin"
@@ -57,6 +58,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
             { label: "Manage turfs", href: `${basePath}/turfs` },
             { label: "Slots", href: `${basePath}/slots` },
             { label: "All bookings", href: `${basePath}/bookings` },
+            { label: "Payments", href: `${basePath}/payments` },
             { label: "Browse directory", href: "/turfs" },
           ]
         : [
@@ -156,8 +158,8 @@ function DashboardFrame({ children }: { children: ReactNode }) {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.06] px-5 py-5 text-center text-xs text-mist-400">
-        TurfBook · Stage 4 preview — slot management and bookings are live.
-        Online payments arrive in a later phase.
+        TurfBook · Stage 5 — slot management, bookings and Stripe test payments
+        are live.
       </footer>
     </div>
   );

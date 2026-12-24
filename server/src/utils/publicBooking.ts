@@ -1,5 +1,9 @@
 import { Types } from "mongoose";
-import type { BookingStatus, SlotStatus } from "../constants/booking.js";
+import type {
+  BookingPaymentStatus,
+  BookingStatus,
+  SlotStatus,
+} from "../constants/booking.js";
 import type { ITurfAddress } from "../models/Turf.js";
 import type { BookingDocument } from "../models/Booking.js";
 import { formatDateOnly } from "./bookingTime.js";
@@ -33,6 +37,8 @@ export interface PublicBooking {
   status: BookingStatus;
   totalAmount: number;
   currency: string;
+  /** "paid" only after Stripe confirms the payment through a webhook. */
+  paymentStatus: BookingPaymentStatus;
   cancelledAt: Date | null;
   user: PublicBookingUser;
   turf: PublicBookingTurf;
@@ -157,6 +163,7 @@ export function toPublicBooking(booking: BookingDocument): PublicBooking {
     status: booking.status,
     totalAmount: booking.totalAmount,
     currency: booking.currency,
+    paymentStatus: booking.paymentStatus ?? "unpaid",
     cancelledAt: booking.cancelledAt ?? null,
     user,
     turf,
